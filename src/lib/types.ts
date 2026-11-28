@@ -131,6 +131,7 @@ export const AfspraakVeldenSchema = z.object({
   brengt: Id.nullable(),
   haalt: Id.nullable(),
   haalVan: Klok.optional(),
+  anderen: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
   locatie: z.string().max(200),
   notitie: z.string().max(2000),
 });
@@ -165,6 +166,8 @@ export const AfspraakSchema = z.object({
   haalt: Id.nullable().default(null),
   /** Ophalen kan vanaf deze tijd tot het einde (bijvoorbeeld BSO: tussen 15:00 en 17:30). */
   haalVan: Klok.optional(),
+  /** Bij een rit: wie er van buiten het gezin meegaat ("Veerle"). */
+  anderen: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
   /** School (of opvang): vervalt in schoolvakanties en op studiedagen. */
   school: z.boolean().default(false),
   locatie: z.string().max(200).default(""),
@@ -243,8 +246,24 @@ export const ExternRegelingSchema = z.object({
   leden: z.array(Id).default([]),
   brengt: Id.nullable().default(null),
   haalt: Id.nullable().default(null),
+  /** De `vasteSleutel` van de afspraak, om losse keren op te ruimen als er een vaste regeling komt. */
+  vast: z.string().max(600).optional(),
 });
 export type ExternRegeling = z.infer<typeof ExternRegelingSchema>;
+
+/**
+ * Een vaste regeling voor een afspraak uit een gekoppelde agenda: "bij Judo van Stijn brengt en haalt Lau altijd".
+ * Geldt voor elke keer met dezelfde titel en dezelfde kinderen (`vasteSleutel`), tenzij er voor één keer iets anders is gekozen.
+ */
+export const VasteRegelingSchema = z.object({
+  sleutel: z.string().max(600),
+  titel: z.string().max(200),
+  /** Vanaf welke dag hij geldt (eerdere keren blijven zoals ze waren). */
+  vanaf: Datum.optional(),
+  brengt: Id.nullable().default(null),
+  haalt: Id.nullable().default(null),
+});
+export type VasteRegeling = z.infer<typeof VasteRegelingSchema>;
 
 /** Het avondeten van één dag. */
 export const MaaltijdSchema = z.object({
@@ -346,12 +365,15 @@ export const StaatSchema = z.object({
   inboxSleutel: z.string().default(""),
   percepties: z.array(PerceptieSchema).default([]),
   externRegelingen: z.array(ExternRegelingSchema).default([]),
+  vasteRegelingen: z.array(VasteRegelingSchema).default([]),
   maaltijden: z.array(MaaltijdSchema).default([]),
   boodschappen: z.array(BoodschapSchema).default([]),
   meldingen: z.array(MeldingInstellingSchema).default([]),
   verzettingen: z.array(VerzettingSchema).default([]),
   toewijzingen: z.array(ToewijzingSchema).default([]),
   verzoeken: z.array(VerzoekSchema).default([]),
+  /** Kinderen van buiten het gezin die vaak meerijden ("Veerle"): herkend in ritten uit de agenda. */
+  bekenden: z.array(z.string().trim().min(1).max(40)).max(50).default([]),
   /** Regio voor de schoolvakanties; null = niet tonen. */
   regio: z.enum(["noord", "midden", "zuid"]).nullable().default(null),
 });

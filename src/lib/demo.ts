@@ -120,6 +120,7 @@ export function demoStaat(nu: DateTime): Staat {
     heleDag: false,
     regelaar: null,
     brengt: null,
+    anderen: [],
     haalt: null,
     school: false,
     afwijkingen: [],

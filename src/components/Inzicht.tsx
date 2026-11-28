@@ -15,7 +15,9 @@ import {
   type Vergelijking,
 } from "@/lib/inzicht";
 import type { Antwoord, Lid } from "@/lib/types";
+import { alleItems } from "@/lib/bord";
 import { useGezin } from "./context";
+import { useExtern } from "./useExtern";
 import { Bolletje, Keuzes, Verdeling } from "./ui";
 
 const PERIODES = [
@@ -300,7 +302,12 @@ export function Inzicht({ naarTaken }: { naarTaken: () => void }) {
   const [afspraken, zetAfspraken] = useState("");
   const vandaag = vandaagDatum();
   const van = plusDagen(vandaag, -(dagen - 1));
-  const inzicht = useMemo(() => berekenInzicht(staat, van, vandaag, vandaag), [staat, van, vandaag]);
+  // Ritten uit gekoppelde agenda's (ook met een vaste regeling) tellen mee zodra die zijn opgehaald.
+  const extern = useExtern(van, vandaag);
+  const inzicht = useMemo(
+    () => berekenInzicht(staat, van, vandaag, vandaag, extern.laden || !staat.agendas.length || extern.fouten.length ? undefined : alleItems(staat, extern.items, van, vandaag)),
+    [staat, van, vandaag, extern.laden, extern.items, extern.fouten.length],
+  );
   const mijnInschatting = staat.inschattingen.find((i) => i.door === ik && i.ronde === staat.ronde);
 
   if (ouders.length < 2) {

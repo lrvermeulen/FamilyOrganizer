@@ -1,6 +1,7 @@
 import { keren } from "./afspraken";
 import { ritDoeners } from "./rollen";
-import { geenSchool } from "./agenda";
+import { geenSchool, ritRollen, type AgendaItem } from "./agenda";
+import { brengHaalNodig } from "./bord";
 import { dagenTussen, maandagVan, minutenTussen, plusDagen } from "./datum";
 import { perWeek, voorvallen } from "./herhaling";
 import { uitvoerderVan, voorvallenInPeriode } from "./taken";
@@ -94,7 +95,11 @@ function leeg(ids: string[]): Record<string, number> {
  * Inzicht over [van, tot]. Alleen wat tot en met 'vandaag' gebeurde telt mee:
  * toekomstige voorvallen zijn nog geen gedragen last.
  */
-export function berekenInzicht(staat: Staat, van: string, tot: string, vandaag: string): Inzicht {
+/**
+ * `extern`: de afspraken uit de gekoppelde agenda's (met de regelingen erin, via `alleItems`). Dan telt elke rit
+ * daaruit mee, ook met een vaste regeling of als de agenda zelf zegt wie brengt. Zonder: alleen wat per keer is vastgelegd.
+ */
+export function berekenInzicht(staat: Staat, van: string, tot: string, vandaag: string, extern?: AgendaItem[]): Inzicht {
   const eind = tot < vandaag ? tot : vandaag;
   const ouders = staat.leden.filter((l) => l.rol === "ouder");
   const ouderIds = new Set(ouders.map((o) => o.id));
@@ -226,11 +231,21 @@ export function berekenInzicht(staat: Staat, van: string, tot: string, vandaag: 
     }
   }
   // Brengen en halen bij afspraken uit gekoppelde agenda's
-  for (const r of staat.externRegelingen) {
-    if (r.datum < van || r.datum > eind) continue;
-    for (const wie of [...ritDoeners(r.brengt, staat.leden), ...ritDoeners(r.haalt, staat.leden)]) {
-      doe(wie, REIS_MIN, r.datum);
-      if (ouderIds.has(wie)) per.get(wie)!.ritten += 1;
+  if (extern) {
+    for (const i of extern) {
+      if (i.soort !== "extern" || i.datum < van || i.datum > eind || !brengHaalNodig(i, staat)) continue;
+      for (const wie of ritRollen(i).flatMap((r) => ritDoeners(i[r], staat.leden))) {
+        doe(wie, REIS_MIN, i.datum);
+        if (ouderIds.has(wie)) per.get(wie)!.ritten += 1;
+      }
+    }
+  } else {
+    for (const r of staat.externRegelingen) {
+      if (r.datum < van || r.datum > eind) continue;
+      for (const wie of [...ritDoeners(r.brengt, staat.leden), ...ritDoeners(r.haalt, staat.leden)]) {
+        doe(wie, REIS_MIN, r.datum);
+        if (ouderIds.has(wie)) per.get(wie)!.ritten += 1;
+      }
     }
   }
 

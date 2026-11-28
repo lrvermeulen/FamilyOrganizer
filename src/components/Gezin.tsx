@@ -363,6 +363,8 @@ export function Gezin() {
   const [bewerkLid, zetBewerkLid] = useState<Lid | null | "nieuw">(null);
   const [bewerkAgenda, zetBewerkAgenda] = useState<ExterneAgenda | null | "nieuw">(null);
   const [naam, zetNaam] = useState(staat.gezinsnaam);
+  const [bekenden, zetBekenden] = useState(staat.bekenden.join(", "));
+  const bekendenLijst = bekenden.split(",").map((n) => n.trim()).filter(Boolean);
 
   return (
     <>
@@ -403,6 +405,27 @@ export function Gezin() {
         <button className="knop klein" onClick={() => zetBewerkLid("nieuw")}>
           + Gezinslid
         </button>
+        <label className="veld" style={{ marginTop: 14 }}>
+          <span>Kinderen die vaak meerijden</span>
+          <div className="rij">
+            <input
+              type="text"
+              placeholder="Veerle, Noor"
+              value={bekenden}
+              onChange={(e) => zetBekenden(e.target.value)}
+              style={{ flex: 1 }}
+            />
+            {bekendenLijst.join(",") !== staat.bekenden.join(",") && (
+              <button className="knop klein" disabled={bezig} onClick={() => doe({ type: "bekenden.opslaan", namen: bekendenLijst })}>
+                Opslaan
+              </button>
+            )}
+          </div>
+          <span className="stil klein">
+            Staat er in jullie agenda &quot;Veerle naar school brengen&quot;, dan wordt dat een rit: op het bord bij wie brengt, met de vraag wie
+            het doet. Geen gezinslid, dus telt niet mee als kind.
+          </span>
+        </label>
       </div>
 
       <div className="kaart">

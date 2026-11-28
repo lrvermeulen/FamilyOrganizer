@@ -261,14 +261,17 @@ export function AfspraakFormulier({
   origineel?: string;
   sluit: () => void;
 }) {
-  const { staat, ouders, doe, bezig } = useGezin();
+  const { staat, ouders, doe, bezig, ik } = useGezin();
+  // Een rit alleen voor een kind van buiten het gezin: "Voor wie" blijft leeg (de app zet hem bij wie rijdt).
+  const alleenVoorAnderen = (x: AfspraakInvoer): AfspraakInvoer =>
+    x.anderen?.length && !x.leden.some((l) => staat.leden.find((y) => y.id === l)?.rol === "kind") ? { ...x, leden: [] } : x;
   const reeks = !!afspraak && afspraak.herhaling.soort !== "geen";
   const keer = afspraak && reeks && origineel ? keerOp(afspraak, origineel) : null;
   const [bereik, zetBereik] = useState<Bereik>(keer ? "deze" : "reeks");
   const [a, zet] = useState<AfspraakInvoer>(() =>
     afspraak
       ? // Bij een reeks: deze keer zoals hij nu is (met eventuele afwijkingen), op zijn huidige dag.
-        { ...afspraak, ...(keer ? { ...keer.velden, datum: keer.datum } : {}) }
+        alleenVoorAnderen({ ...afspraak, ...(keer ? { ...keer.velden, datum: keer.datum } : {}) })
       : {
           titel: "",
           datum: datum ?? vandaagDatum(),
@@ -286,8 +289,12 @@ export function AfspraakFormulier({
 
   const opslaan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!a.leden.length) return alert("Kies voor wie de afspraak is");
-    const schoon = { ...a, begin: a.heleDag ? undefined : a.begin, eind: a.heleDag ? undefined : a.eind };
+    const anderen = (a.anderen ?? []).map((n) => n.trim()).filter(Boolean);
+    // Alleen voor een kind van buiten het gezin: dan staat hij bij wie brengt of haalt.
+    const rijder = [a.brengt, a.haalt].find((x) => ouders.some((o) => o.id === x));
+    const leden = a.leden.length ? a.leden : anderen.length ? [rijder ?? ik ?? ouders[0]?.id].filter((x): x is string => !!x) : [];
+    if (!leden.length) return alert("Kies voor wie de afspraak is");
+    const schoon = { ...a, leden, anderen, begin: a.heleDag ? undefined : a.begin, eind: a.heleDag ? undefined : a.eind };
     if (await doe({ type: "afspraak.opslaan", afspraak: schoon, origineel: keer?.origineel, bereik: keer ? bereik : "reeks" })) sluit();
   };
 
@@ -356,7 +363,24 @@ export function AfspraakFormulier({
             opties={[...ouders.map((o) => ({ waarde: o.id as string | null, label: o.naam })), { waarde: null, label: "Niemand / n.v.t." }]}
           />
         </div>
-        {a.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") && !a.heleDag && (
+        {!a.heleDag && (
+          <label className="veld">
+            <span>Ook mee, van buiten het gezin (optioneel)</span>
+            <input
+              type="text"
+              placeholder="Veerle"
+              list="bekenden"
+              value={(a.anderen ?? []).join(", ")}
+              onChange={(e) => wijzig({ anderen: e.target.value.split(",").map((n) => n.trimStart()) })}
+            />
+            <datalist id="bekenden">
+              {staat.bekenden.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </label>
+        )}
+        {(a.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") || !!a.anderen?.some((n) => n.trim())) && !a.heleDag && (
           <div className="twee" style={{ marginBottom: 12 }}>
             <label className="veld" style={{ margin: 0 }}>
               <span>Wie brengt?</span>

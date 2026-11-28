@@ -1,4 +1,4 @@
-import { ritRollen, type AgendaItem } from "./agenda";
+import { alleenAnderen, ritRollen, voorNamen, type AgendaItem } from "./agenda";
 import { doetRit, rolNaam, SAMEN } from "./rollen";
 import { bordTaken } from "./bord";
 import { minutenTussen } from "./datum";
@@ -33,7 +33,7 @@ function minuut(klok: string) {
 
 /** Wat moet deze ouder weten over een afspraak? "jij brengt", "Bram haalt", "haalt: nog niemand". */
 function ritTekst(staat: Staat, item: AgendaItem, lid: string): string {
-  const kind = item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind");
+  const kind = item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") || (!!item.rit && !!item.anderen?.length);
   if (!kind || item.heleDag || !item.begin) return "";
   const wie = (x: string | null | undefined) => rolNaam(x, staat.leden, lid) ?? "nog niemand";
   return ` (${ritRollen(item)
@@ -48,7 +48,7 @@ export function briefing(staat: Staat, items: AgendaItem[], datum: string, lid: 
   if (vak) regels.push(`🏖 ${vak.naam}`);
   const vandaag = items.filter((i) => i.datum === datum && i.soort !== "taak");
   for (const i of vandaag) {
-    const wie = i.leden.map((l) => naam(staat, l)).filter(Boolean).join(", ");
+    const wie = voorNamen(i, staat.leden).join(", ");
     regels.push(`${i.heleDag || !i.begin ? "Hele dag" : i.begin} ${i.titel}${wie ? ` · ${wie}` : ""}${ritTekst(staat, i, lid)}`);
   }
   const eten = staat.maaltijden.find((m) => m.datum === datum);
@@ -88,7 +88,7 @@ export function teVersturen(
     if (ins.herinneringMin !== null) {
       for (const i of items) {
         if (i.datum !== datum || i.heleDag || !i.begin || i.soort === "taak") continue;
-        const kinderen = i.leden.map((l) => naam(staat, l)).filter(Boolean).join(" en ");
+        const kinderen = voorNamen(i, staat.leden).join(" en ");
         // Per moment herinneren: bij het begin (erbij zijn, regelen, brengen) en bij het ophalen (halen).
         const momenten: { klok: string; titel: string; tekst: string; soort: string }[] = [];
         const eind = i.eind ?? i.begin;
@@ -99,7 +99,8 @@ export function teVersturen(
           momenten.push({ klok: i.begin, titel: `${i.titel}`, tekst: `Jij haalt ${kinderen}.`, soort: "halen" });
         } else {
           if (brengtIk) momenten.push({ klok: i.begin, titel: `${kinderen} brengen (${i.titel})`, tekst: i.brengt === SAMEN ? "Jullie brengen samen." : "Jij brengt.", soort: "brengen" });
-          else if (i.regelaar === ouder.id || i.leden.includes(ouder.id)) momenten.push({ klok: i.begin, titel: i.titel, tekst: "", soort: "begin" });
+          // Een rit voor iemand van buiten het gezin: alleen herinneren als jij hem rijdt.
+          else if (i.regelaar === ouder.id || (i.leden.includes(ouder.id) && !alleenAnderen(i, staat.leden))) momenten.push({ klok: i.begin, titel: i.titel, tekst: "", soort: "begin" });
           if (haaltIk && !i.rit) {
             const tussen = i.haalVan ? `tussen ${i.haalVan} en ${eind}` : `om ${eind}`;
             momenten.push({ klok: haalMoment, titel: `${kinderen} halen (${i.titel})`, tekst: `${i.haalt === SAMEN ? "Jullie halen samen" : "Jij haalt"}, ${tussen}.`, soort: "halen" });

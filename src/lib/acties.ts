@@ -2,6 +2,7 @@ import { z } from "zod";
 import { keerOp, splitsAfspraak, veldenVan, verwijderAfspraak, wijzigAfspraak } from "./afspraken";
 import { afdelingVan } from "./boodschappen";
 import { isSpeciaal } from "./rollen";
+import { vasteSleutel } from "./agenda";
 import {
   AfspraakSchema,
   CategorieSchema,
@@ -56,6 +57,7 @@ export const ActieSchema = z.discriminatedUnion("type", [
     taken: z.array(TaakInvoer).max(100).default([]),
   }),
   z.object({ type: z.literal("gezin.naam"), gezinsnaam: z.string().trim().max(60) }),
+  z.object({ type: z.literal("bekenden.opslaan"), namen: z.array(z.string().trim().min(1).max(40)).max(50) }),
   z.object({ type: z.literal("lid.opslaan"), lid: NieuwLid }),
   z.object({ type: z.literal("lid.verwijderen"), id: Id }),
   z.object({ type: z.literal("taak.opslaan"), taak: TaakInvoer }),
@@ -152,6 +154,17 @@ export const ActieSchema = z.discriminatedUnion("type", [
     leden: z.array(Id).max(12).default([]),
     brengt: Id.nullable(),
     haalt: Id.nullable(),
+    vast: z.string().max(600).optional(),
+  }),
+  z.object({
+    type: z.literal("extern.vast"),
+    /** De `vasteSleutel` van de afspraak. */
+    sleutel: z.string().min(1).max(600),
+    titel: z.string().max(200),
+    /** Vanaf deze dag: losse keren die eerder voor één keer zijn geregeld, ruimt de app vanaf hier op. */
+    vanaf: Datum,
+    brengt: Id.nullable(),
+    haalt: Id.nullable(),
   }),
   z.object({ type: z.literal("maaltijd.opslaan"), maaltijd: MaaltijdSchema }),
   z.object({
@@ -214,6 +227,14 @@ function bouwTaak(staat: Staat, invoer: z.output<typeof TaakInvoer>, ctx: Contex
   });
 }
 
+/** Namen zonder dubbelen (hoofdletters maken niet uit); de eerste schrijfwijze blijft. */
+function uniekeNamen(namen: string[]): string[] {
+  const gezien = new Set<string>();
+  return namen
+    .map((n) => n.trim())
+    .filter((n) => n && !gezien.has(n.toLowerCase()) && gezien.add(n.toLowerCase()));
+}
+
 /**
  * Past één actie toe en geeft een nieuwe staat terug (de oude blijft ongewijzigd).
  * Gooit een ActieFout bij ongeldige invoer.
@@ -244,6 +265,9 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
     }
     case "gezin.naam":
       staat.gezinsnaam = actie.gezinsnaam;
+      break;
+    case "bekenden.opslaan":
+      staat.bekenden = uniekeNamen(actie.namen);
       break;
     case "lid.opslaan": {
       const bestaand = actie.lid.id ? staat.leden.find((l) => l.id === actie.lid.id) : undefined;
@@ -417,6 +441,8 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
         aangemaaktDoor: bestaand?.aangemaaktDoor ?? ctx.door,
         aangemaaktOp: bestaand?.aangemaaktOp ?? ctx.nu,
       });
+      // Wie meerijdt, kent de app voortaan ook in ritten uit de agenda.
+      staat.bekenden = uniekeNamen([...staat.bekenden, ...afspraak.anderen]).slice(0, 50);
       if (!afspraak.heleDag && !afspraak.begin) throw new ActieFout("Kies een begintijd of 'hele dag'");
       if (afspraak.begin && afspraak.eind && afspraak.eind <= afspraak.begin) {
         throw new ActieFout("De eindtijd moet na de begintijd liggen");
@@ -517,8 +543,25 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
           leden: actie.leden.filter((l) => staat.leden.some((x) => x.id === l)),
           brengt: actie.brengt,
           haalt: actie.haalt,
+          vast: actie.vast,
         });
       }
+      break;
+    }
+    case "extern.vast": {
+      controleerRol(staat, actie.brengt);
+      controleerRol(staat, actie.haalt);
+      // Een nieuwe regeling vanaf deze dag; eerdere keren blijven zoals ze waren.
+      // Leeg (niemand brengt of haalt) betekent: vanaf hier geen vaste regeling meer.
+      const eerder = staat.vasteRegelingen.filter((r) => r.sleutel === actie.sleutel && (r.vanaf ?? "") < actie.vanaf);
+      staat.vasteRegelingen = staat.vasteRegelingen.filter((r) => r.sleutel !== actie.sleutel || (r.vanaf ?? "") < actie.vanaf);
+      if (actie.brengt || actie.haalt || eerder.length) {
+        staat.vasteRegelingen.push({ sleutel: actie.sleutel, titel: actie.titel, vanaf: actie.vanaf, brengt: actie.brengt, haalt: actie.haalt });
+      }
+      // Wat eerder per keer was geregeld (vanaf nu), maakt plaats voor de vaste regeling.
+      staat.externRegelingen = staat.externRegelingen.filter(
+        (r) => r.datum < actie.vanaf || (r.vast ?? vasteSleutel({ titel: r.titel, leden: r.leden }, staat.leden)) !== actie.sleutel,
+      );
       break;
     }
     case "maaltijd.opslaan": {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { AgendaItem } from "@/lib/agenda";
+import { voorNamen, type AgendaItem } from "@/lib/agenda";
 import type { Actie } from "@/lib/acties";
 import { kortLabel, langLabel, plusDagen, urenLabel, vandaag as vandaagDatum } from "@/lib/datum";
 import { herhalingLabel } from "@/lib/herhaling";
@@ -219,7 +219,7 @@ export function ItemRegel({ item, klik, zonderRit }: { item: AgendaItem; klik?: 
         <span className="titel">{item.titel}</span>
         <span className="meta stil klein" style={{ display: "block" }}>
           {[
-            leden.map((l) => l!.naam).join(", "),
+            voorNamen(item, staat.leden).join(", "),
             item.eind && !item.heleDag ? `tot ${item.eind}` : "",
             item.locatie,
             item.soort === "afspraak" && item.regelaar ? `regelt: ${lid(item.regelaar)?.naam}` : "",

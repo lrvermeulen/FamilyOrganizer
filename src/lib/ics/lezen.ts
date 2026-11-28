@@ -2,7 +2,7 @@ import ICAL from "ical.js";
 import { DateTime } from "luxon";
 import type { AgendaItem } from "../agenda";
 import { alsDatum, TIJDZONE } from "../datum";
-import { herkenLeden, ritIn, type Rit } from "../leden";
+import { anderenIn, herkenLeden, ritIn, type Rit } from "../leden";
 import type { ExterneAgenda, Lid } from "../types";
 
 const MAX_VOORVALLEN = 2000;
@@ -33,26 +33,39 @@ function moment(t: ICAL.Time): Moment {
  * Leest een iCal-bestand (bijvoorbeeld het geheime iCal-adres van Google Agenda of een gedeelde
  * iCloud-agenda) en geeft de items binnen [van, tot], met herhalingen uitgeschreven.
  */
-export function leesIcs(tekst: string, agenda: ExterneAgenda, van: string, tot: string, leden: Lid[] = []): AgendaItem[] {
+export function leesIcs(
+  tekst: string,
+  agenda: ExterneAgenda,
+  van: string,
+  tot: string,
+  leden: Lid[] = [],
+  bekenden: string[] = [],
+): AgendaItem[] {
   const ouders = leden.filter((l) => l.rol === "ouder").map((l) => l.id);
   /**
    * Voor wie is een afspraak? Namen of letters in de titel ("S judo") gaan voor.
    * Anders: de eigenaar van de agenda, of bij een gezinsagenda de ouders.
    */
   const kind = (id: string) => leden.find((l) => l.id === id)?.rol === "kind";
-  const voorWie = (titel: string): { leden: string[]; titel: string; rit?: Rit; brengt?: string | null; haalt?: string | null } => {
+  const voorWie = (
+    titel: string,
+  ): { leden: string[]; titel: string; rit?: Rit; anderen?: string[]; brengt?: string | null; haalt?: string | null } => {
     if (agenda.alleenBezet) return { leden: agenda.lid ? [agenda.lid] : ouders, titel: "Bezet" };
     const h = herkenLeden(titel, leden);
     const kinderen = h.leden.filter(kind);
     const rit = ritIn(h.titel);
-    if (rit && kinderen.length) {
+    // "Veerle naar school brengen", "S&T en Veerle naar school brengen": ook kinderen van buiten het gezin.
+    const ander = rit ? anderenIn(h.titel, bekenden) : { anderen: [], titel: h.titel };
+    if (rit && (kinderen.length || ander.anderen.length)) {
       // "S&T naar school brengen" in de agenda van Lau: Lau brengt Stijn en Tobias.
       // "L brengt S" in een gezinsagenda: de genoemde ouder brengt.
       const door = h.leden.find((l) => !kind(l)) ?? (agenda.lid && !kind(agenda.lid) ? agenda.lid : null);
       return {
-        leden: kinderen,
-        titel: h.titel || titel,
+        // Alleen voor iemand van buiten het gezin: bij wie brengt, of (nog onbekend) bij de ouders.
+        leden: kinderen.length ? kinderen : door ? [door] : ouders,
+        titel: ander.titel || h.titel || titel,
         rit,
+        anderen: ander.anderen.length ? ander.anderen : undefined,
         brengt: rit !== "halen" ? door : null,
         haalt: rit !== "brengen" ? door : null,
       };
@@ -112,7 +125,7 @@ export function leesIcs(tekst: string, agenda: ExterneAgenda, van: string, tot: 
         refId: agenda.id,
         bron: agenda.naam,
         regelSleutel: `${agenda.id}|${uid}|${datum}`,
-        ...(wie.rit ? { rit: wie.rit, brengt: wie.brengt ?? null, haalt: wie.haalt ?? null } : {}),
+        ...(wie.rit ? { rit: wie.rit, anderen: wie.anderen, brengt: wie.brengt ?? null, haalt: wie.haalt ?? null } : {}),
       });
     }
   };

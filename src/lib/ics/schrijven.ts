@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { appItems, eindNa, type AgendaItem } from "../agenda";
+import { appItems, eindNa, voorNamen, type AgendaItem } from "../agenda";
 import { dag, plusDagen, TIJDZONE } from "../datum";
 import type { Staat } from "../types";
 import { doetRit, SAMEN } from "../rollen";
@@ -91,14 +91,14 @@ export function feedNaam(staat: Staat, lid?: string): string {
 }
 
 function titel(staat: Staat, item: AgendaItem, opties: FeedOpties): string {
-  const voor = item.leden.map((l) => naamVan(staat, l)).filter(Boolean);
+  const voor = voorNamen(item, staat.leden);
   const basis = item.soort === "taak" ? `☐ ${item.titel}` : item.titel;
-  if (opties.lid && item.rit && !item.leden.includes(opties.lid)) {
+  if (opties.lid && item.rit && (!item.leden.includes(opties.lid) || item.anderen?.length)) {
     // In je eigen agenda: een rit voor de kinderen. "Naar school brengen (Stijn, Tobias)".
     return `${basis} (${voor.join(", ")})`;
   }
   // In de gezinsfeed zie je voor wie het is; in een persoonlijke feed is dat al duidelijk.
-  return !opties.lid && voor.length && voor.length < staat.leden.length ? `${basis} (${voor.join(", ")})` : basis;
+  return !opties.lid && voor.length && (voor.length < staat.leden.length || item.anderen?.length) ? `${basis} (${voor.join(", ")})` : basis;
 }
 
 /** Een iCal-feed met de afspraken en ingeplande taken uit de app. */

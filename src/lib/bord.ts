@@ -26,7 +26,8 @@ export function brengHaalNodig(item: AgendaItem, staat: Staat): boolean {
   if (item.soort === "taak" || item.heleDag || !item.begin) return false;
   // Herinneringen en afspraken van nul minuten: niemand hoeft te brengen of halen.
   if (!item.rit && (HERINNERING_RE.test(item.titel) || (item.eind !== undefined && item.eind <= item.begin))) return false;
-  return item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind");
+  // Ook een rit voor een kind van buiten het gezin ("Veerle naar school brengen").
+  return item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") || (!!item.rit && !!item.anderen?.length);
 }
 
 /**
@@ -161,7 +162,7 @@ export type Groep = AgendaItem & { groep: AgendaItem[] };
 export function groepeer(items: AgendaItem[]): Groep[] {
   const groepen = new Map<string, Groep>();
   for (const i of items) {
-    const k = [i.soort, i.datum, i.heleDag, i.begin, i.eind, i.titel, i.brengt ?? "", i.haalt ?? "", i.rit ?? "", i.bron ?? ""].join("|");
+    const k = [i.soort, i.datum, i.heleDag, i.begin, i.eind, i.titel, i.brengt ?? "", i.haalt ?? "", i.rit ?? "", i.bron ?? "", (i.anderen ?? []).join(",")].join("|");
     const g = groepen.get(k);
     if (g) {
       if (!g.groep.some((x) => x.sleutel === i.sleutel)) g.groep.push(i);

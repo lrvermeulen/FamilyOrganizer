@@ -1,10 +1,10 @@
 import { keren } from "./afspraken";
 import { minutenTussen } from "./datum";
 import { ritIn } from "./leden";
-import { doetRit } from "./rollen";
+import { doetRit, ritDoeners } from "./rollen";
 import { voorvallen } from "./herhaling";
 import { voorvallenInPeriode } from "./taken";
-import type { Staat } from "./types";
+import type { Lid, Staat } from "./types";
 import { vakantieOp } from "./vakanties";
 
 /** Eén regel in de agenda, uit de app zelf of uit een agenda van buiten. */
@@ -31,6 +31,10 @@ export interface AgendaItem {
   haalt?: string | null;
   /** Bij een afspraak uit een gekoppelde agenda: agenda-id|uid|datum, om brengen en halen aan te koppelen. */
   regelSleutel?: string;
+  /** Bij een afspraak uit een gekoppelde agenda: er geldt een vaste regeling (brengen en halen voor altijd). */
+  vast?: boolean;
+  /** Bij een rit: wie er van buiten het gezin meegaat ("Veerle naar school brengen"). */
+  anderen?: string[];
   /** De afspraak is zelf een rit ("S&T naar school brengen"): alleen die rol telt. */
   rit?: "brengen" | "halen" | "beide";
   /** School of opvang: vervalt in vakanties en op studiedagen. */
@@ -92,7 +96,11 @@ export function appItems(staat: Staat, van: string, tot: string): AgendaItem[] {
         regelaar: v.regelaar,
         brengt: v.brengt,
         haalt: v.haalt,
-        rit: !a.school && v.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") ? (ritIn(v.titel) ?? undefined) : undefined,
+        rit:
+          !a.school && (v.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") || v.anderen?.length)
+            ? (ritIn(v.titel) ?? undefined)
+            : undefined,
+        anderen: v.anderen?.length ? v.anderen : undefined,
         school: a.school || undefined,
         haalVan: v.haalVan,
         locatie: v.locatie || undefined,
@@ -100,6 +108,8 @@ export function appItems(staat: Staat, van: string, tot: string): AgendaItem[] {
         refId: a.id,
         reeks: a.herhaling.soort !== "geen" || undefined,
       });
+      const item = uit[uit.length - 1];
+      if (alleenAnderen(item, staat.leden)) item.leden = ritLeden(item, staat);
     }
   }
   for (const v of voorvallenInPeriode(staat, van, tot)) {
@@ -148,11 +158,59 @@ export function betreft(item: AgendaItem, lid: string): boolean {
 /** Zet brengen en halen bij afspraken uit gekoppelde agenda's (die bewaart de app apart). */
 export function metRegelingen(items: AgendaItem[], staat: Staat): AgendaItem[] {
   const r = new Map(staat.externRegelingen.map((x) => [x.sleutel, x]));
+  const vast = new Map<string, typeof staat.vasteRegelingen>();
+  for (const x of staat.vasteRegelingen) vast.set(x.sleutel, [...(vast.get(x.sleutel) ?? []), x]);
+  /** De vaste regeling die op die dag geldt: de laatste die toen al begonnen was. */
+  const vastOp = (sleutel: string, datum: string) =>
+    (vast.get(sleutel) ?? [])
+      .filter((x) => !x.vanaf || x.vanaf <= datum)
+      .sort((a, b) => (a.vanaf ?? "").localeCompare(b.vanaf ?? ""))
+      .at(-1);
   return items.map((i) => {
     const x = i.regelSleutel ? r.get(i.regelSleutel) : undefined;
-    // Wat in de app is vastgelegd, gaat voor; wat daar leeg is, blijft zoals de agenda het zegt.
-    return x ? { ...i, brengt: x.brengt ?? i.brengt ?? null, haalt: x.haalt ?? i.haalt ?? null } : i;
+    const gevonden = i.soort === "extern" ? vastOp(vasteSleutel(i, staat.leden), i.datum) : undefined;
+    const v = gevonden && (gevonden.brengt || gevonden.haalt) ? gevonden : undefined;
+    // Voor deze ene keer gaat voor, dan de vaste regeling, dan wat de agenda zelf zegt.
+    const met =
+      x || v
+        ? { ...i, brengt: x?.brengt ?? v?.brengt ?? i.brengt ?? null, haalt: x?.haalt ?? v?.haalt ?? i.haalt ?? null, vast: !!v || undefined }
+        : i;
+    return alleenAnderen(met, staat.leden) ? { ...met, leden: ritLeden(met, staat) } : met;
   });
+}
+
+function isKind(leden: Lid[], id: string) {
+  return leden.find((l) => l.id === id)?.rol === "kind";
+}
+
+/** Een rit alleen voor iemand van buiten het gezin ("Veerle naar school brengen"), zonder eigen kinderen. */
+export function alleenAnderen(item: AgendaItem, leden: Lid[]): boolean {
+  return !!item.rit && !!item.anderen?.length && !item.leden.some((l) => isKind(leden, l));
+}
+
+/**
+ * Bij een rit voor iemand van buiten het gezin staat hij op het bord bij wie brengt of haalt.
+ * Is dat nog niet bekend (of niet nodig), dan blijft hij staan waar de agenda hem zette.
+ */
+function ritLeden(item: AgendaItem, staat: Staat): string[] {
+  const doen = [...new Set(ritRollen(item).flatMap((r) => ritDoeners(item[r], staat.leden)))];
+  return doen.length ? doen : item.leden;
+}
+
+/**
+ * Waaraan je dezelfde afspraak elke week herkent: de titel en voor wie (de kinderen en wie er meerijdt).
+ * "S judo" in de gezinsagenda: "judo|s".
+ */
+export function vasteSleutel(item: Pick<AgendaItem, "titel" | "leden" | "anderen">, leden: Lid[]): string {
+  const kinderen = item.leden.filter((l) => isKind(leden, l)).sort();
+  const anderen = (item.anderen ?? []).map((n) => n.toLowerCase()).sort();
+  return [item.titel.trim().toLowerCase().replace(/\s+/g, " "), kinderen.join(","), anderen.join(",")].join("|");
+}
+
+/** Voor wie is het, in namen? Gezinsleden en wie er van buiten het gezin meegaat ("Stijn, Tobias, Veerle"). */
+export function voorNamen(item: AgendaItem, leden: Lid[]): string[] {
+  const eigen = alleenAnderen(item, leden) ? [] : item.leden.map((l) => leden.find((x) => x.id === l)?.naam).filter((n): n is string => !!n);
+  return [...eigen, ...(item.anderen ?? [])];
 }
 
 /** Twee items van dezelfde persoon die elkaar in de tijd overlappen. */
