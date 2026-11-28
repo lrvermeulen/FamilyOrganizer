@@ -100,7 +100,7 @@ export function teVersturen(
         } else {
           if (brengtIk) momenten.push({ klok: i.begin, titel: `${kinderen} brengen (${i.titel})`, tekst: i.brengt === SAMEN ? "Jullie brengen samen." : "Jij brengt.", soort: "brengen" });
           // Een rit voor iemand van buiten het gezin: alleen herinneren als jij hem rijdt.
-          else if (i.regelaar === ouder.id || (i.leden.includes(ouder.id) && !alleenAnderen(i, staat.leden))) momenten.push({ klok: i.begin, titel: i.titel, tekst: "", soort: "begin" });
+          else if (doetRit(i.regelaar, ouder.id, staat.leden) || (i.leden.includes(ouder.id) && !alleenAnderen(i, staat.leden))) momenten.push({ klok: i.begin, titel: i.titel, tekst: "", soort: "begin" });
           if (haaltIk && !i.rit) {
             const tussen = i.haalVan ? `tussen ${i.haalVan} en ${eind}` : `om ${eind}`;
             momenten.push({ klok: haalMoment, titel: `${kinderen} halen (${i.titel})`, tekst: `${i.haalt === SAMEN ? "Jullie halen samen" : "Jij haalt"}, ${tussen}.`, soort: "halen" });

@@ -152,7 +152,7 @@ export function sorteer(items: AgendaItem[]): AgendaItem[] {
 
 /** Gaat het item over dit gezinslid? */
 export function betreft(item: AgendaItem, lid: string): boolean {
-  return item.leden.includes(lid) || item.regelaar === lid || doetRit(item.brengt, lid) || doetRit(item.haalt, lid);
+  return item.leden.includes(lid) || doetRit(item.regelaar, lid) || doetRit(item.brengt, lid) || doetRit(item.haalt, lid);
 }
 
 /** Zet brengen en halen bij afspraken uit gekoppelde agenda's (die bewaart de app apart). */
@@ -169,11 +169,17 @@ export function metRegelingen(items: AgendaItem[], staat: Staat): AgendaItem[] {
   return items.map((i) => {
     const x = i.regelSleutel ? r.get(i.regelSleutel) : undefined;
     const gevonden = i.soort === "extern" ? vastOp(vasteSleutel(i, staat.leden), i.datum) : undefined;
-    const v = gevonden && (gevonden.brengt || gevonden.haalt) ? gevonden : undefined;
+    const v = gevonden && (gevonden.brengt || gevonden.haalt || gevonden.regelaar) ? gevonden : undefined;
     // Voor deze ene keer gaat voor, dan de vaste regeling, dan wat de agenda zelf zegt.
     const met =
       x || v
-        ? { ...i, brengt: x?.brengt ?? v?.brengt ?? i.brengt ?? null, haalt: x?.haalt ?? v?.haalt ?? i.haalt ?? null, vast: !!v || undefined }
+        ? {
+            ...i,
+            brengt: x?.brengt ?? v?.brengt ?? i.brengt ?? null,
+            haalt: x?.haalt ?? v?.haalt ?? i.haalt ?? null,
+            regelaar: x?.regelaar ?? v?.regelaar ?? i.regelaar ?? null,
+            vast: !!v || undefined,
+          }
         : i;
     return alleenAnderen(met, staat.leden) ? { ...met, leden: ritLeden(met, staat) } : met;
   });

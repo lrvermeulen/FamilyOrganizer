@@ -22,14 +22,34 @@ export function ritOpen(item: AgendaItem, staat: Staat): boolean {
   return brengHaalNodig(item, staat) && ritRollen(item).some((r) => !item[r]);
 }
 
+/**
+ * Moet er nog iemand iets mee? Een rit waarbij nog niemand brengt of haalt, of iets voor de kinderen
+ * (een gesprek, een herinnering, een studiedag) waarvan nog niet is afgesproken wie het regelt.
+ * Zulke afspraken staan ook bij "Mijn dag", tot het is belegd.
+ */
+export function nogOpen(item: AgendaItem, staat: Staat): boolean {
+  if (item.soort === "taak") return false;
+  if (brengHaalNodig(item, staat)) return ritOpen(item, staat);
+  const rol = (id: string) => staat.leden.find((l) => l.id === id)?.rol;
+  const kinderen = item.leden.some((l) => rol(l) === "kind") || !!item.anderen?.length;
+  // Iets van het hele gezin (iedereen erbij) hoeft niemand te regelen.
+  const ouders = staat.leden.filter((l) => l.rol === "ouder");
+  const heleGezin = ouders.length > 0 && ouders.every((o) => item.leden.includes(o.id));
+  return kinderen && !heleGezin && !item.regelaar;
+}
+
 /** Een herinnering in de agenda ("S gymkleren mee", "niet vergeten"), geen afspraak waar je heen moet. */
 const HERINNERING_RE = /\b(mee|meenemen|meegeven|niet vergeten|vergeet|herinnering|denk aan)\b/i;
+/** Iets voor de ouders over een kind ("Signaalgesprek Tobias", "10-minutengesprek", "ouderavond"): het kind gaat niet mee. */
+const OUDERS_RE = /(gesprek|ouderavond|informatieavond|inloopavond|ouderbijeenkomst|kijkmiddag ouders)/i;
 
 /** Moet er iemand brengen en halen? Bij een afspraak met tijd voor een kind. */
 export function brengHaalNodig(item: AgendaItem, staat: Staat): boolean {
   if (item.soort === "taak" || item.heleDag || !item.begin) return false;
   // Herinneringen en afspraken van nul minuten: niemand hoeft te brengen of halen.
-  if (!item.rit && (HERINNERING_RE.test(item.titel) || (item.eind !== undefined && item.eind <= item.begin))) return false;
+  if (!item.rit && (HERINNERING_RE.test(item.titel) || OUDERS_RE.test(item.titel) || (item.eind !== undefined && item.eind <= item.begin))) {
+    return false;
+  }
   // Ook een rit voor een kind van buiten het gezin ("Veerle naar school brengen").
   return item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") || (!!item.rit && !!item.anderen?.length);
 }
@@ -103,7 +123,7 @@ export function heleDagAchtig(i: AgendaItem): boolean {
 export function botsingen(items: AgendaItem[]): Botsingen {
   const uit: Botsingen = new Map();
   const voeg = (x: AgendaItem, y: AgendaItem) => uit.set(x.sleutel, [...(uit.get(x.sleutel) ?? []), y]);
-  const vast = (i: AgendaItem) => new Set([...i.leden, i.regelaar].filter((x): x is string => !!x));
+  const vast = (i: AgendaItem) => new Set([...i.leden, ...ritDoeners(i.regelaar, [])]);
   const rijders = (i: AgendaItem) => new Set([...ritDoeners(i.brengt, []), ...ritDoeners(i.haalt, [])]);
   const kandidaten = items.filter((i) => !heleDagAchtig(i));
   for (let a = 0; a < kandidaten.length; a++) {
@@ -151,6 +171,8 @@ export interface Weekstart {
   /** Alle afspraken van de week waarbij iemand moet brengen of halen (ook als dat al geregeld is). */
   ritten: AgendaItem[];
   openRitten: AgendaItem[];
+  /** Afspraken met tijd voor de kinderen waar niemand hoeft te brengen of halen (een gesprek, een herinnering). */
+  verder: AgendaItem[];
   /** Wat samenvalt, als paar (elk paar één keer). */
   botsingen: { a: AgendaItem; b: AgendaItem }[];
   dagenZonderEten: string[];
@@ -191,6 +213,8 @@ export function weekstart(staat: Staat, items: AgendaItem[], maandag: string, va
     inbox: staat.opgemerkt.filter((o) => !o.afgehandeld).length,
     vakanties: [...vak.values()],
     bijzondereDagen: week.filter((i) => i.heleDag && i.leden.some(kind)),
+    // Al het andere voor de kinderen (gesprekken, herinneringen): zo valt er niets weg uit het overzicht.
+    verder: week.filter((i) => !i.heleDag && (i.leden.some(kind) || !!i.anderen?.length) && !brengHaalNodig(i, staat)),
   };
 }
 

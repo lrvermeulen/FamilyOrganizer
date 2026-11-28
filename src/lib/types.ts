@@ -246,6 +246,8 @@ export const ExternRegelingSchema = z.object({
   leden: z.array(Id).default([]),
   brengt: Id.nullable().default(null),
   haalt: Id.nullable().default(null),
+  /** Wie het regelt of erheen gaat (een ouder, `SAMEN` of `GEEN`), bij een afspraak zonder brengen en halen. */
+  regelaar: Id.nullable().default(null),
   /** De `vasteSleutel` van de afspraak, om losse keren op te ruimen als er een vaste regeling komt. */
   vast: z.string().max(600).optional(),
 });
@@ -262,6 +264,7 @@ export const VasteRegelingSchema = z.object({
   vanaf: Datum.optional(),
   brengt: Id.nullable().default(null),
   haalt: Id.nullable().default(null),
+  regelaar: Id.nullable().default(null),
 });
 export type VasteRegeling = z.infer<typeof VasteRegelingSchema>;
 

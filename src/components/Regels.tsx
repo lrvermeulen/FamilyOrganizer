@@ -7,7 +7,7 @@ import { kortLabel, langLabel, plusDagen, urenLabel, vandaag as vandaagDatum } f
 import { herhalingLabel } from "@/lib/herhaling";
 import { uitvoerderVan, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
 import type { Taak } from "@/lib/types";
-import { rolNaam } from "@/lib/rollen";
+import { GEEN, rolNaam } from "@/lib/rollen";
 import { useGezin } from "./context";
 import { Blad, Bolletje, DenkwerkStippen, Getal, Keuzes } from "./ui";
 
@@ -220,9 +220,9 @@ export function ItemRegel({ item, klik, zonderRit }: { item: AgendaItem; klik?: 
         <span className="meta stil klein" style={{ display: "block" }}>
           {[
             voorNamen(item, staat.leden).join(", "),
-            item.eind && !item.heleDag ? `tot ${item.eind}` : "",
+            item.eind && !item.heleDag && item.eind !== item.begin ? `tot ${item.eind}` : "",
             item.locatie,
-            item.soort === "afspraak" && item.regelaar ? `regelt: ${lid(item.regelaar)?.naam}` : "",
+            item.soort !== "taak" && item.regelaar && item.regelaar !== GEEN ? `regelt: ${rolNaam(item.regelaar, staat.leden)}` : "",
             !zonderRit && item.brengt ? `brengt: ${rolNaam(item.brengt, staat.leden)}` : "",
             !zonderRit && item.haalt ? `haalt: ${rolNaam(item.haalt, staat.leden)}` : "",
             item.bron ? `uit ${item.bron}` : "",

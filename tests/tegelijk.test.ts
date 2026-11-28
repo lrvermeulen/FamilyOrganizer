@@ -91,3 +91,16 @@ describe("agenda's met lange herhalingen", () => {
     expect(items.filter((i) => i.titel === "Ontbijt")).toHaveLength(7);
   });
 });
+
+describe("week doorlopen laat niets weg", () => {
+  const staat = pasToe(legeStaat(), { type: "gezin.instellen", gezinsnaam: "V", leden }, { door: "l", nu: "2026-11-28T10:00:00Z", nieuwId: () => "x", nieuweSleutel: () => "k" });
+  it("een gesprek over Tobias en een herinnering staan bij 'Let op', zonder vraag wie brengt", () => {
+    const gesprek = item("Signaalgesprek", "15:30", "16:00", { leden: ["t"] });
+    const moment = item("Signaalgesprek van Tobias", "15:30", "15:30", { leden: ["t"] });
+    const gym = item("Gymkleren mee", "08:00", "08:00", { leden: ["s"] });
+    const judo = item("Judo", "17:00", "18:00", { leden: ["s"] });
+    const w = weekstart(staat, [gym, gesprek, moment, judo], "2026-11-30", "2026-11-28");
+    expect(w.verder.map((i) => i.titel)).toEqual(["Gymkleren mee", "Signaalgesprek", "Signaalgesprek van Tobias"]);
+    expect(w.ritten.map((i) => i.titel)).toEqual(["Judo"]);
+  });
+});

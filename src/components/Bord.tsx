@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Bereik } from "@/lib/afspraken";
 import { betreft, ritRollen, vasteSleutel, voorNamen, type AgendaItem } from "@/lib/agenda";
-import { alleItems, bordDag, brengHaalNodig, groepeer, ritOpen, tegelijkTekst, weekstart, weekVoorWeekstart } from "@/lib/bord";
+import { alleItems, bordDag, brengHaalNodig, groepeer, nogOpen, ritOpen, tegelijkTekst, weekstart, weekVoorWeekstart } from "@/lib/bord";
 import { dag, kortLabel, langLabel, maandagVan, plusDagen, vandaag as vandaagDatum, WEEKDAG_KORT, WEEKDAG_LANG } from "@/lib/datum";
 import { openVoorvallen, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
 import type { Staat, Taak } from "@/lib/types";
@@ -169,14 +169,67 @@ function Rol({ waarde, voor }: { waarde: string | null | undefined; voor: string
 function ExternBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] }; sluit: () => void }) {
   const { staat } = useGezin();
   if (item.soort !== "extern" || brengHaalNodig(item, staat)) return <RitBlad item={item} sluit={sluit} />;
+  return <RegelBlad item={item} sluit={sluit} />;
+}
+
+/** Wie regelt een afspraak uit een gekoppelde agenda (of gaat erheen)? Voor één keer of altijd. */
+function RegelBlad({ item, sluit }: { item: AgendaItem; sluit: () => void }) {
+  const { staat, doe, bezig } = useGezin();
+  const [regelaar, zetRegelaar] = useState<string | null>(item.regelaar ?? null);
+  const [altijd, zetAltijd] = useState(!!item.vast);
+  const opties = [
+    ...staat.leden.filter((l) => l.rol === "ouder").map((l) => ({ waarde: l.id as string | null, label: l.naam })),
+    { waarde: SAMEN as string | null, label: "Samen" },
+    { waarde: GEEN as string | null, label: "Niemand nodig" },
+    { waarde: null, label: "Nog niet besproken" },
+  ];
+  const opslaan = async () => {
+    const ok = altijd
+      ? await doe({ type: "extern.vast", sleutel: vasteSleutel(item, staat.leden), titel: item.titel, vanaf: item.datum, regelaar })
+      : await doe({
+          type: "extern.regelen",
+          sleutel: item.regelSleutel ?? item.sleutel,
+          datum: item.datum,
+          titel: item.titel,
+          leden: item.leden,
+          regelaar,
+          vast: vasteSleutel(item, staat.leden),
+        });
+    if (ok) sluit();
+  };
   return (
     <Blad titel={`${item.titel} · ${kortLabel(item.datum)}`} sluit={sluit}>
       <p className="stil klein">
-        {item.heleDag || !item.begin ? "Hele dag" : `${item.begin}${item.eind ? `–${item.eind}` : ""}`}
+        {item.heleDag || !item.begin ? "Hele dag" : `${item.begin}${item.eind && item.eind !== item.begin ? `–${item.eind}` : ""}`}
         {voorNamen(item, staat.leden).length ? ` · ${voorNamen(item, staat.leden).join(", ")}` : ""}
         {item.bron ? ` · uit ${item.bron}` : ""}
       </p>
       {item.locatie && <p className="klein">{item.locatie}</p>}
+      <div className="veld-label" style={{ marginTop: 10 }}>
+        Wie regelt het of gaat erheen?
+      </div>
+      <Keuzes label="Wie regelt het" waarde={regelaar} kies={zetRegelaar} opties={opties} />
+      <div className="veld-label" style={{ marginTop: 12 }}>
+        Voor welke keren?
+      </div>
+      <Keuzes
+        label="Welke keren"
+        waarde={altijd ? "altijd" : "deze"}
+        kies={(w) => zetAltijd(w === "altijd")}
+        opties={[
+          { waarde: "deze", label: `Alleen ${kortLabel(item.datum)}` },
+          { waarde: "altijd", label: `Altijd bij ${item.titel}` },
+        ]}
+      />
+      <p className="stil klein" style={{ marginTop: 4 }}>
+        Zolang dit nog niet besproken is, staat de afspraak bij jullie allebei onder &quot;Mijn dag&quot;.
+      </p>
+      <div className="blad-voet">
+        <span />
+        <button className="knop hoofd" disabled={bezig} onClick={opslaan}>
+          Opslaan
+        </button>
+      </div>
       <VerbergKnop item={item} klaar={sluit} />
     </Blad>
   );
@@ -379,9 +432,17 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
   );
 }
 
-function RitRegel({ item, open }: { item: AgendaItem; open: () => void }) {
+function RitRegel({ item, open, openRegel }: { item: AgendaItem; open: () => void; openRegel: () => void }) {
   const { staat } = useGezin();
-  if (!brengHaalNodig(item, staat)) return null;
+  if (!brengHaalNodig(item, staat)) {
+    // Geen rit, maar nog niet afgesproken wie het regelt (een gesprek, een studiedag).
+    if (!nogOpen(item, staat)) return null;
+    return (
+      <button className="ritregel" onClick={openRegel}>
+        <span className="open">Wie regelt het: ?</span>
+      </button>
+    );
+  }
   return (
     <button className="ritregel" onClick={open}>
       {ritRollen(item).includes("brengt") && <span className={item.brengt ? "" : "open"}>Brengt: {rolNaam(item.brengt, staat.leden) ?? "?"}</span>}
@@ -412,7 +473,8 @@ function DagWeergave({
   const vandaag = vandaagDatum();
   const volledig = bordDag(staat, items, datum, vandaag);
   const mijnItem = (i: AgendaItem) =>
-    !alleenVan || betreft(i, alleenVan) || ritOpen(i, staat);
+    // Mijn dag: wat over mij gaat of wat ik doe, plus wat nog bij niemand is belegd.
+    !alleenVan || betreft(i, alleenVan) || nogOpen(i, staat);
   const mijnTaak = (v: Voorval) => !alleenVan || uitvoerderVanKeer(staat, v) === alleenVan || !v.taak.eigenaar;
   const b = {
     ...volledig,
@@ -445,7 +507,7 @@ function DagWeergave({
         {regels.map((g) => (
           <div key={g.sleutel} style={{ marginTop: 6 }}>
             <ItemRegel item={g} klik={() => openItem(g.groep[0])} zonderRit={brengHaalNodig(g, staat)} />
-            <RitRegel item={g} open={() => openRit(g)} />
+            <RitRegel item={g} open={() => openRit(g)} openRegel={() => openItem(g.groep[0])} />
             {g.groep.some((i) => b.botsingen.has(i.sleutel)) && (
               <div className="label fout" style={{ margin: "-2px 0 6px" }}>
                 {tegelijkTekst(
@@ -515,7 +577,7 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
       </p>
       <AgendaLaden extern={extern} />
 
-      {(w.vakanties.length > 0 || w.bijzondereDagen.length > 0) && (
+      {(w.vakanties.length > 0 || w.bijzondereDagen.length > 0 || w.verder.length > 0) && (
         <div className="kaart">
           <h3>Let op deze week</h3>
           <ul className="lijst">
@@ -527,6 +589,21 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
             {w.bijzondereDagen.map((i) => (
               <li key={i.sleutel}>
                 📅 {kortLabel(i.datum)}: {i.titel} ({i.leden.map((l) => lid(l)?.naam).join(", ")}). Opvang of vervoer nodig?
+              </li>
+            ))}
+            {w.verder.map((i) => (
+              <li key={i.sleutel}>
+                {i.soort === "extern" ? (
+                  <button className="regel" onClick={() => zetRit(i)}>
+                    🗓 {kortLabel(i.datum)} {i.begin}: {i.titel} ({voorNamen(i, staat.leden).join(", ")}){" "}
+                    {nogOpen(i, staat) ? <span className="label let">wie regelt het?</span> : i.regelaar && i.regelaar !== GEEN ? `· ${rolNaam(i.regelaar, staat.leden)}` : ""}
+                  </button>
+                ) : (
+                  <>
+                    🗓 {kortLabel(i.datum)} {i.begin}: {i.titel} ({voorNamen(i, staat.leden).join(", ")}){" "}
+                    {nogOpen(i, staat) ? <span className="label let">wie regelt het?</span> : i.regelaar && i.regelaar !== GEEN ? `· ${rolNaam(i.regelaar, staat.leden)}` : ""}
+                  </>
+                )}
               </li>
             ))}
           </ul>
