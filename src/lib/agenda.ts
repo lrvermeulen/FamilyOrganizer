@@ -1,10 +1,10 @@
 import { keren } from "./afspraken";
-import { minutenTussen } from "./datum";
+import { dag, minutenTussen } from "./datum";
 import { ritIn } from "./leden";
 import { doetRit, ritDoeners } from "./rollen";
 import { voorvallen } from "./herhaling";
 import { voorvallenInPeriode } from "./taken";
-import type { Lid, Staat } from "./types";
+import type { Lid, Staat, VasteRegeling } from "./types";
 import { vakantieOp } from "./vakanties";
 
 /** Eén regel in de agenda, uit de app zelf of uit een agenda van buiten. */
@@ -31,8 +31,8 @@ export interface AgendaItem {
   haalt?: string | null;
   /** Bij een afspraak uit een gekoppelde agenda: agenda-id|uid|datum, om brengen en halen aan te koppelen. */
   regelSleutel?: string;
-  /** Bij een afspraak uit een gekoppelde agenda: er geldt een vaste regeling (brengen en halen voor altijd). */
-  vast?: boolean;
+  /** Bij een afspraak uit een gekoppelde agenda: er geldt een vaste regeling, elke keer of alleen op deze weekdag. */
+  vast?: "altijd" | "weekdag";
   /** Bij een rit: wie er van buiten het gezin meegaat ("Veerle naar school brengen"). */
   anderen?: string[];
   /** De afspraak is zelf een rit ("S&T naar school brengen"): alleen die rol telt. */
@@ -158,18 +158,9 @@ export function betreft(item: AgendaItem, lid: string): boolean {
 /** Zet brengen en halen bij afspraken uit gekoppelde agenda's (die bewaart de app apart). */
 export function metRegelingen(items: AgendaItem[], staat: Staat): AgendaItem[] {
   const r = new Map(staat.externRegelingen.map((x) => [x.sleutel, x]));
-  const vast = new Map<string, typeof staat.vasteRegelingen>();
-  for (const x of staat.vasteRegelingen) vast.set(x.sleutel, [...(vast.get(x.sleutel) ?? []), x]);
-  /** De vaste regeling die op die dag geldt: de laatste die toen al begonnen was. */
-  const vastOp = (sleutel: string, datum: string) =>
-    (vast.get(sleutel) ?? [])
-      .filter((x) => !x.vanaf || x.vanaf <= datum)
-      .sort((a, b) => (a.vanaf ?? "").localeCompare(b.vanaf ?? ""))
-      .at(-1);
   return items.map((i) => {
     const x = i.regelSleutel ? r.get(i.regelSleutel) : undefined;
-    const gevonden = i.soort === "extern" ? vastOp(vasteSleutel(i, staat.leden), i.datum) : undefined;
-    const v = gevonden && (gevonden.brengt || gevonden.haalt || gevonden.regelaar) ? gevonden : undefined;
+    const v = i.soort === "extern" ? vasteRegelingOp(staat, vasteSleutel(i, staat.leden), i.datum) : undefined;
     // Voor deze ene keer gaat voor, dan de vaste regeling, dan wat de agenda zelf zegt.
     const met =
       x || v
@@ -178,7 +169,7 @@ export function metRegelingen(items: AgendaItem[], staat: Staat): AgendaItem[] {
             brengt: x?.brengt ?? v?.brengt ?? i.brengt ?? null,
             haalt: x?.haalt ?? v?.haalt ?? i.haalt ?? null,
             regelaar: x?.regelaar ?? v?.regelaar ?? i.regelaar ?? null,
-            vast: !!v || undefined,
+            vast: v ? ((v.weekdag ? "weekdag" : "altijd") as AgendaItem["vast"]) : undefined,
           }
         : i;
     return alleenAnderen(met, staat.leden) ? { ...met, leden: ritLeden(met, staat) } : met;
@@ -211,6 +202,25 @@ export function vasteSleutel(item: Pick<AgendaItem, "titel" | "leden" | "anderen
   const kinderen = item.leden.filter((l) => isKind(leden, l)).sort();
   const anderen = (item.anderen ?? []).map((n) => n.toLowerCase()).sort();
   return [item.titel.trim().toLowerCase().replace(/\s+/g, " "), kinderen.join(","), anderen.join(",")].join("|");
+}
+
+/** De weekdag van een datum: 1 = maandag … 7 = zondag. */
+export function weekdagVan(datum: string): number {
+  return dag(datum).weekday;
+}
+
+/**
+ * De vaste regeling die op die dag geldt. Per rij (elke dag, of één weekdag) de laatste die toen al begonnen was;
+ * een regeling voor de weekdag gaat voor op die voor elke dag. Een lege regeling (niemand) betekent: hier niet meer.
+ */
+export function vasteRegelingOp(staat: Staat, sleutel: string, datum: string): VasteRegeling | undefined {
+  const laatste = (weekdag: number | undefined) =>
+    staat.vasteRegelingen
+      .filter((x) => x.sleutel === sleutel && x.weekdag === weekdag && (!x.vanaf || x.vanaf <= datum))
+      .sort((a, b) => (a.vanaf ?? "").localeCompare(b.vanaf ?? ""))
+      .at(-1);
+  const gevuld = (x: VasteRegeling | undefined) => (x && (x.brengt || x.haalt || x.regelaar) ? x : undefined);
+  return gevuld(laatste(weekdagVan(datum))) ?? gevuld(laatste(undefined));
 }
 
 /** Hoe een titel in de lijst met verborgen afspraken staat: "BSO" en "bso " zijn hetzelfde. */

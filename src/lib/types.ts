@@ -262,6 +262,8 @@ export const VasteRegelingSchema = z.object({
   titel: z.string().max(200),
   /** Vanaf welke dag hij geldt (eerdere keren blijven zoals ze waren). */
   vanaf: Datum.optional(),
+  /** Alleen op deze weekdag (1 = maandag … 7 = zondag); zonder: elke dag. Een regeling voor de weekdag gaat voor. */
+  weekdag: z.number().int().min(1).max(7).optional(),
   brengt: Id.nullable().default(null),
   haalt: Id.nullable().default(null),
   regelaar: Id.nullable().default(null),

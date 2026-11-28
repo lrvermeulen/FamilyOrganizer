@@ -4,6 +4,7 @@ import { vasteSleutel } from "@/lib/agenda";
 import { alleItems, ritOpen } from "@/lib/bord";
 import { leesIcs } from "@/lib/ics/lezen";
 import { berekenInzicht } from "@/lib/inzicht";
+import { GEEN } from "@/lib/rollen";
 import { legeStaat, type ExterneAgenda, type Lid, type Staat } from "@/lib/types";
 
 const leden: Lid[] = [
@@ -72,5 +73,40 @@ describe("vaste regeling voor een afspraak uit de agenda", () => {
       ["l", 6],
       ["r", 0],
     ]);
+  });
+});
+
+describe("vaste regeling per weekdag", () => {
+  // BSO op dinsdag en donderdag, vanaf 1 december.
+  const bso = `BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTART:20261201T140000Z\nDTEND:20261201T163000Z\nRRULE:FREQ=WEEKLY;BYDAY=TU,TH\nUID:bso\nSUMMARY:S&T BSO\nEND:VEVENT\nEND:VCALENDAR`;
+  const items = leesIcs(bso, gezinsagenda, "2026-12-01", "2026-12-17", leden);
+  const sl = vasteSleutel(items[0], leden);
+  const start = pasToe(legeStaat(), { type: "gezin.instellen", gezinsnaam: "V", leden }, ctx());
+  const zet = (s: Staat, vanaf: string, x: { weekdag?: number; brengt?: string | null; haalt?: string | null }) =>
+    pasToe(s, { type: "extern.vast", sleutel: sl, titel: "BSO", vanaf, ...x }, ctx());
+  const rij = (s: Staat) => alleItems(s, items, "2026-12-01", "2026-12-17").map((i) => `${i.datum} ${i.haalt ?? "-"} ${i.vast ?? ""}`.trim());
+
+  it("alleen op dinsdag: donderdag blijft zoals het was", () => {
+    const s = zet(start, "2026-12-01", { weekdag: 2, brengt: GEEN, haalt: "l" });
+    expect(rij(s)).toEqual(["2026-12-01 l weekdag", "2026-12-03 -", "2026-12-08 l weekdag", "2026-12-10 -", "2026-12-15 l weekdag", "2026-12-17 -"]);
+  });
+
+  it("de weekdag gaat voor op elke dag; elke dag daarna zetten geldt weer overal", () => {
+    let s = zet(start, "2026-12-01", { brengt: GEEN, haalt: "r" });
+    s = zet(s, "2026-12-01", { weekdag: 2, haalt: "l" });
+    expect(rij(s).slice(0, 2)).toEqual(["2026-12-01 l weekdag", "2026-12-03 r altijd"]);
+    // Wat de actie niet noemt (brengt), komt van wat er gold.
+    expect(alleItems(s, items, "2026-12-01", "2026-12-01")[0].brengt).toBe(GEEN);
+    s = zet(s, "2026-12-08", { haalt: "r" });
+    expect(rij(s)).toEqual(["2026-12-01 l weekdag", "2026-12-03 r altijd", "2026-12-08 r altijd", "2026-12-10 r altijd", "2026-12-15 r altijd", "2026-12-17 r altijd"]);
+  });
+
+  it("per keer gaat nog steeds voor; vast op dinsdag ruimt alleen de dinsdagen op", () => {
+    let s = start;
+    for (const i of alleItems(s, items, "2026-12-08", "2026-12-10")) {
+      s = pasToe(s, { type: "extern.regelen", sleutel: i.regelSleutel!, datum: i.datum, titel: i.titel, leden: i.leden, haalt: "r", vast: sl }, ctx());
+    }
+    s = zet(s, "2026-12-01", { weekdag: 2, haalt: "l" });
+    expect(rij(s).slice(2, 4)).toEqual(["2026-12-08 l weekdag", "2026-12-10 r"]);
   });
 });

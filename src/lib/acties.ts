@@ -2,7 +2,7 @@ import { z } from "zod";
 import { keerOp, splitsAfspraak, veldenVan, verwijderAfspraak, wijzigAfspraak } from "./afspraken";
 import { afdelingVan } from "./boodschappen";
 import { isSpeciaal } from "./rollen";
-import { vasteSleutel, verbergSleutel } from "./agenda";
+import { vasteRegelingOp, vasteSleutel, verbergSleutel, weekdagVan } from "./agenda";
 import {
   AfspraakSchema,
   CategorieSchema,
@@ -19,6 +19,7 @@ import {
   TaakSchema,
   WerksoortSchema,
   type Staat,
+  type VasteRegeling,
 } from "./types";
 
 const NieuwLid = LidSchema.omit({ id: true, kleur: true }).extend({
@@ -166,6 +167,8 @@ export const ActieSchema = z.discriminatedUnion("type", [
     titel: z.string().max(200),
     /** Vanaf deze dag: losse keren die eerder voor één keer zijn geregeld, ruimt de app vanaf hier op. */
     vanaf: Datum,
+    /** Alleen op deze weekdag (1 = maandag); zonder: elke dag. */
+    weekdag: z.number().int().min(1).max(7).optional(),
     brengt: Id.nullable().optional(),
     haalt: Id.nullable().optional(),
     regelaar: Id.nullable().optional(),
@@ -570,26 +573,34 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
       controleerRol(staat, actie.brengt);
       controleerRol(staat, actie.haalt);
       controleerRol(staat, actie.regelaar);
-      // Een nieuwe regeling vanaf deze dag; eerdere keren blijven zoals ze waren.
-      // Leeg (niemand brengt, haalt of regelt) betekent: vanaf hier geen vaste regeling meer.
-      const eerder = staat.vasteRegelingen.filter((r) => r.sleutel === actie.sleutel && (r.vanaf ?? "") < actie.vanaf);
-      // Wat nu geldt (op of vóór deze dag): wat de actie niet noemt, blijft daarvan staan.
-      const nu = staat.vasteRegelingen
-        .filter((r) => r.sleutel === actie.sleutel && (r.vanaf ?? "") <= actie.vanaf)
-        .sort((a, b) => (a.vanaf ?? "").localeCompare(b.vanaf ?? ""))
-        .at(-1);
+      // Een nieuwe regeling vanaf deze dag; eerdere keren blijven zoals ze waren. Elke weekdag heeft zijn eigen
+      // rij regelingen, en "elke dag" ook. Leeg (niemand brengt, haalt of regelt) betekent: vanaf hier niet meer.
+      const wd = actie.weekdag;
+      const zelfde = (r: VasteRegeling) => r.sleutel === actie.sleutel && r.weekdag === wd;
+      const eerder = staat.vasteRegelingen.filter((r) => zelfde(r) && (r.vanaf ?? "") < actie.vanaf);
+      // Wat nu geldt op die dag (ook een regeling voor elke dag): wat de actie niet noemt, blijft daarvan staan.
+      const nu = vasteRegelingOp(staat, actie.sleutel, actie.vanaf);
       const rollen = {
         brengt: actie.brengt !== undefined ? actie.brengt : (nu?.brengt ?? null),
         haalt: actie.haalt !== undefined ? actie.haalt : (nu?.haalt ?? null),
         regelaar: actie.regelaar !== undefined ? actie.regelaar : (nu?.regelaar ?? null),
       };
-      staat.vasteRegelingen = staat.vasteRegelingen.filter((r) => r.sleutel !== actie.sleutel || (r.vanaf ?? "") < actie.vanaf);
+      const weekdagen = wd ? [] : [...new Set(staat.vasteRegelingen.filter((r) => r.sleutel === actie.sleutel && r.weekdag).map((r) => r.weekdag!))];
+      staat.vasteRegelingen = staat.vasteRegelingen.filter((r) => !zelfde(r) || (r.vanaf ?? "") < actie.vanaf);
       if (rollen.brengt || rollen.haalt || rollen.regelaar || eerder.length) {
-        staat.vasteRegelingen.push({ sleutel: actie.sleutel, titel: actie.titel, vanaf: actie.vanaf, ...rollen });
+        staat.vasteRegelingen.push({ sleutel: actie.sleutel, titel: actie.titel, vanaf: actie.vanaf, weekdag: wd, ...rollen });
       }
-      // Wat eerder per keer was geregeld (vanaf nu), maakt plaats voor de vaste regeling.
+      // "Elke dag" geldt echt elke dag: regelingen per weekdag houden vanaf hier op.
+      for (const d of weekdagen) {
+        staat.vasteRegelingen = staat.vasteRegelingen.filter((r) => !(r.sleutel === actie.sleutel && r.weekdag === d && (r.vanaf ?? "") >= actie.vanaf));
+        staat.vasteRegelingen.push({ sleutel: actie.sleutel, titel: actie.titel, vanaf: actie.vanaf, weekdag: d, brengt: null, haalt: null, regelaar: null });
+      }
+      // Wat eerder per keer was geregeld (vanaf nu, op die weekdag), maakt plaats voor de vaste regeling.
       staat.externRegelingen = staat.externRegelingen.filter(
-        (r) => r.datum < actie.vanaf || (r.vast ?? vasteSleutel({ titel: r.titel, leden: r.leden }, staat.leden)) !== actie.sleutel,
+        (r) =>
+          r.datum < actie.vanaf ||
+          (wd !== undefined && weekdagVan(r.datum) !== wd) ||
+          (r.vast ?? vasteSleutel({ titel: r.titel, leden: r.leden }, staat.leden)) !== actie.sleutel,
       );
       break;
     }
