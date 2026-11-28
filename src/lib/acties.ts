@@ -2,6 +2,7 @@ import { z } from "zod";
 import { keerOp, splitsAfspraak, veldenVan, verwijderAfspraak, wijzigAfspraak } from "./afspraken";
 import { afdelingVan } from "./boodschappen";
 import { isSpeciaal } from "./rollen";
+import { vasteSleutel } from "./agenda";
 import {
   AfspraakSchema,
   CategorieSchema,
@@ -151,6 +152,17 @@ export const ActieSchema = z.discriminatedUnion("type", [
     datum: Datum,
     titel: z.string().max(200),
     leden: z.array(Id).max(12).default([]),
+    brengt: Id.nullable(),
+    haalt: Id.nullable(),
+    vast: z.string().max(600).optional(),
+  }),
+  z.object({
+    type: z.literal("extern.vast"),
+    /** De `vasteSleutel` van de afspraak. */
+    sleutel: z.string().min(1).max(600),
+    titel: z.string().max(200),
+    /** Vanaf deze dag: losse keren die eerder voor één keer zijn geregeld, ruimt de app vanaf hier op. */
+    vanaf: Datum,
     brengt: Id.nullable(),
     haalt: Id.nullable(),
   }),
@@ -531,8 +543,25 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
           leden: actie.leden.filter((l) => staat.leden.some((x) => x.id === l)),
           brengt: actie.brengt,
           haalt: actie.haalt,
+          vast: actie.vast,
         });
       }
+      break;
+    }
+    case "extern.vast": {
+      controleerRol(staat, actie.brengt);
+      controleerRol(staat, actie.haalt);
+      // Een nieuwe regeling vanaf deze dag; eerdere keren blijven zoals ze waren.
+      // Leeg (niemand brengt of haalt) betekent: vanaf hier geen vaste regeling meer.
+      const eerder = staat.vasteRegelingen.filter((r) => r.sleutel === actie.sleutel && (r.vanaf ?? "") < actie.vanaf);
+      staat.vasteRegelingen = staat.vasteRegelingen.filter((r) => r.sleutel !== actie.sleutel || (r.vanaf ?? "") < actie.vanaf);
+      if (actie.brengt || actie.haalt || eerder.length) {
+        staat.vasteRegelingen.push({ sleutel: actie.sleutel, titel: actie.titel, vanaf: actie.vanaf, brengt: actie.brengt, haalt: actie.haalt });
+      }
+      // Wat eerder per keer was geregeld (vanaf nu), maakt plaats voor de vaste regeling.
+      staat.externRegelingen = staat.externRegelingen.filter(
+        (r) => r.datum < actie.vanaf || (r.vast ?? vasteSleutel({ titel: r.titel, leden: r.leden }, staat.leden)) !== actie.sleutel,
+      );
       break;
     }
     case "maaltijd.opslaan": {

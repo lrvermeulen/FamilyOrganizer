@@ -246,8 +246,24 @@ export const ExternRegelingSchema = z.object({
   leden: z.array(Id).default([]),
   brengt: Id.nullable().default(null),
   haalt: Id.nullable().default(null),
+  /** De `vasteSleutel` van de afspraak, om losse keren op te ruimen als er een vaste regeling komt. */
+  vast: z.string().max(600).optional(),
 });
 export type ExternRegeling = z.infer<typeof ExternRegelingSchema>;
+
+/**
+ * Een vaste regeling voor een afspraak uit een gekoppelde agenda: "bij Judo van Stijn brengt en haalt Lau altijd".
+ * Geldt voor elke keer met dezelfde titel en dezelfde kinderen (`vasteSleutel`), tenzij er voor één keer iets anders is gekozen.
+ */
+export const VasteRegelingSchema = z.object({
+  sleutel: z.string().max(600),
+  titel: z.string().max(200),
+  /** Vanaf welke dag hij geldt (eerdere keren blijven zoals ze waren). */
+  vanaf: Datum.optional(),
+  brengt: Id.nullable().default(null),
+  haalt: Id.nullable().default(null),
+});
+export type VasteRegeling = z.infer<typeof VasteRegelingSchema>;
 
 /** Het avondeten van één dag. */
 export const MaaltijdSchema = z.object({
@@ -349,6 +365,7 @@ export const StaatSchema = z.object({
   inboxSleutel: z.string().default(""),
   percepties: z.array(PerceptieSchema).default([]),
   externRegelingen: z.array(ExternRegelingSchema).default([]),
+  vasteRegelingen: z.array(VasteRegelingSchema).default([]),
   maaltijden: z.array(MaaltijdSchema).default([]),
   boodschappen: z.array(BoodschapSchema).default([]),
   meldingen: z.array(MeldingInstellingSchema).default([]),
