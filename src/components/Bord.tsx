@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Bereik } from "@/lib/afspraken";
-import { betreft, ritRollen, vasteSleutel, voorNamen, type AgendaItem } from "@/lib/agenda";
+import { betreft, ritRollen, vasteSleutel, voorNamen, weekdagVan, type AgendaItem } from "@/lib/agenda";
 import { alleItems, bordDag, brengHaalNodig, groepeer, nogOpen, ritOpen, tegelijkTekst, weekstart, weekVoorWeekstart } from "@/lib/bord";
 import { dag, kortLabel, langLabel, maandagVan, plusDagen, vandaag as vandaagDatum, WEEKDAG_KORT, WEEKDAG_LANG } from "@/lib/datum";
 import { openVoorvallen, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
@@ -165,6 +165,39 @@ function Rol({ waarde, voor }: { waarde: string | null | undefined; voor: string
   return <Persoon lid={lid(waarde)} voor={voor} />;
 }
 
+/** Voor welke keren een keuze bij een afspraak uit een gekoppelde agenda geldt. */
+type Keren = "deze" | "weekdag" | "altijd";
+
+function KerenKeuze({ item, waarde, kies }: { item: AgendaItem; waarde: Keren; kies: (k: Keren) => void }) {
+  const { staat } = useGezin();
+  const weekdag = WEEKDAG_LANG[weekdagVan(item.datum) - 1];
+  const wie = voorNamen(item, staat.leden).join(" en ") || "jullie";
+  return (
+    <>
+      <div className="veld-label" style={{ marginTop: 12 }}>
+        Voor welke keren?
+      </div>
+      <Keuzes
+        label="Welke keren"
+        waarde={waarde}
+        kies={kies}
+        opties={[
+          { waarde: "deze" as Keren, label: `Alleen ${kortLabel(item.datum)}` },
+          { waarde: "weekdag" as Keren, label: `Altijd op ${weekdag}` },
+          { waarde: "altijd" as Keren, label: `Altijd bij ${item.titel}` },
+        ]}
+      />
+      {waarde !== "deze" && (
+        <p className="stil klein" style={{ marginTop: 4 }}>
+          Geldt voor elke {waarde === "weekdag" ? `${weekdag} ` : "keer "}dat {wie} &quot;{item.titel}&quot; in de agenda heeft, vanaf{" "}
+          {kortLabel(item.datum)}.{waarde === "weekdag" ? ` Op de andere dagen blijft het zoals het was.` : ""} Voor één keer iets anders kiezen
+          kan altijd nog.
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Een afspraak uit een gekoppelde agenda (of een rit): brengen en halen regelen, of hem verbergen in de app. */
 function ExternBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] }; sluit: () => void }) {
   const { staat } = useGezin();
@@ -176,7 +209,7 @@ function ExternBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[]
 function RegelBlad({ item, sluit }: { item: AgendaItem; sluit: () => void }) {
   const { staat, doe, bezig } = useGezin();
   const [regelaar, zetRegelaar] = useState<string | null>(item.regelaar ?? null);
-  const [altijd, zetAltijd] = useState(!!item.vast);
+  const [keren, zetKeren] = useState<Keren>(item.vast ?? "deze");
   const opties = [
     ...staat.leden.filter((l) => l.rol === "ouder").map((l) => ({ waarde: l.id as string | null, label: l.naam })),
     { waarde: SAMEN as string | null, label: "Samen" },
@@ -184,8 +217,16 @@ function RegelBlad({ item, sluit }: { item: AgendaItem; sluit: () => void }) {
     { waarde: null, label: "Nog niet besproken" },
   ];
   const opslaan = async () => {
-    const ok = altijd
-      ? await doe({ type: "extern.vast", sleutel: vasteSleutel(item, staat.leden), titel: item.titel, vanaf: item.datum, regelaar })
+    const ok =
+      keren !== "deze"
+      ? await doe({
+          type: "extern.vast",
+          sleutel: vasteSleutel(item, staat.leden),
+          titel: item.titel,
+          vanaf: item.datum,
+          weekdag: keren === "weekdag" ? weekdagVan(item.datum) : undefined,
+          regelaar,
+        })
       : await doe({
           type: "extern.regelen",
           sleutel: item.regelSleutel ?? item.sleutel,
@@ -209,18 +250,7 @@ function RegelBlad({ item, sluit }: { item: AgendaItem; sluit: () => void }) {
         Wie regelt het of gaat erheen?
       </div>
       <Keuzes label="Wie regelt het" waarde={regelaar} kies={zetRegelaar} opties={opties} />
-      <div className="veld-label" style={{ marginTop: 12 }}>
-        Voor welke keren?
-      </div>
-      <Keuzes
-        label="Welke keren"
-        waarde={altijd ? "altijd" : "deze"}
-        kies={(w) => zetAltijd(w === "altijd")}
-        opties={[
-          { waarde: "deze", label: `Alleen ${kortLabel(item.datum)}` },
-          { waarde: "altijd", label: `Altijd bij ${item.titel}` },
-        ]}
-      />
+      <KerenKeuze item={item} waarde={keren} kies={zetKeren} />
       <p className="stil klein" style={{ marginTop: 4 }}>
         Zolang dit nog niet besproken is, staat de afspraak bij jullie allebei onder &quot;Mijn dag&quot;.
       </p>
@@ -272,7 +302,7 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
   const [bereik, zetBereik] = useState<Bereik>("deze");
   const extern = delen.some((d) => d.soort !== "afspraak");
   // Bij een afspraak uit een gekoppelde agenda: alleen deze keer, of altijd (een vaste regeling).
-  const [altijd, zetAltijd] = useState(extern && delen.some((d) => d.vast));
+  const [keren, zetKeren] = useState<Keren>((extern && delen.find((d) => d.vast)?.vast) || "deze");
   const opties = [
     ...staat.leden.filter((l) => l.rol === "ouder").map((l) => ({ waarde: l.id as string | null, label: l.naam })),
     { waarde: SAMEN as string | null, label: "Samen" },
@@ -289,8 +319,16 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
         if (!hier.length) continue;
         const deel = kinderen.length > 0 && hier.length < d.leden.filter((l) => kinderen.includes(l)).length;
         ok = await doe({ type: "afspraak.ritten", id: d.refId, origineel: d.origineel ?? d.datum, bereik, brengt, haalt, voor: deel ? hier : undefined });
-      } else if (altijd) {
-        ok = await doe({ type: "extern.vast", sleutel: vasteSleutel(d, staat.leden), titel: d.titel, vanaf: d.datum, brengt, haalt });
+      } else if (keren !== "deze") {
+        ok = await doe({
+          type: "extern.vast",
+          sleutel: vasteSleutel(d, staat.leden),
+          titel: d.titel,
+          vanaf: d.datum,
+          weekdag: keren === "weekdag" ? weekdagVan(d.datum) : undefined,
+          brengt,
+          haalt,
+        });
       } else {
         ok = await doe({
           type: "extern.regelen",
@@ -357,28 +395,7 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
           <Keuzes label="Haalt" waarde={haalt} kies={zetHaalt} opties={opties} />
         </>
       )}
-      {extern && (
-        <>
-          <div className="veld-label" style={{ marginTop: 12 }}>
-            Voor welke keren?
-          </div>
-          <Keuzes
-            label="Welke keren"
-            waarde={altijd ? "altijd" : "deze"}
-            kies={(w) => zetAltijd(w === "altijd")}
-            opties={[
-              { waarde: "deze", label: `Alleen ${kortLabel(item.datum)}` },
-              { waarde: "altijd", label: `Altijd bij ${item.titel}` },
-            ]}
-          />
-          {altijd && (
-            <p className="stil klein" style={{ marginTop: 4 }}>
-              Geldt voor elke keer dat {voorNamen(item, staat.leden).join(" en ") || "dit"} &quot;{item.titel}&quot; in de agenda heeft, vanaf{" "}
-              {kortLabel(item.datum)}. Voor één keer iets anders kiezen kan altijd nog.
-            </p>
-          )}
-        </>
-      )}
+      {extern && <KerenKeuze item={item} waarde={keren} kies={zetKeren} />}
       {reeks && (
         <>
           <div className="veld-label" style={{ marginTop: 12 }}>
