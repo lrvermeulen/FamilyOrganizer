@@ -24,12 +24,16 @@ export function ritOpen(item: AgendaItem, staat: Staat): boolean {
 
 /** Een herinnering in de agenda ("S gymkleren mee", "niet vergeten"), geen afspraak waar je heen moet. */
 const HERINNERING_RE = /\b(mee|meenemen|meegeven|niet vergeten|vergeet|herinnering|denk aan)\b/i;
+/** Iets voor de ouders over een kind ("Signaalgesprek Tobias", "10-minutengesprek", "ouderavond"): het kind gaat niet mee. */
+const OUDERS_RE = /(gesprek|ouderavond|informatieavond|inloopavond|ouderbijeenkomst|kijkmiddag ouders)/i;
 
 /** Moet er iemand brengen en halen? Bij een afspraak met tijd voor een kind. */
 export function brengHaalNodig(item: AgendaItem, staat: Staat): boolean {
   if (item.soort === "taak" || item.heleDag || !item.begin) return false;
   // Herinneringen en afspraken van nul minuten: niemand hoeft te brengen of halen.
-  if (!item.rit && (HERINNERING_RE.test(item.titel) || (item.eind !== undefined && item.eind <= item.begin))) return false;
+  if (!item.rit && (HERINNERING_RE.test(item.titel) || OUDERS_RE.test(item.titel) || (item.eind !== undefined && item.eind <= item.begin))) {
+    return false;
+  }
   // Ook een rit voor een kind van buiten het gezin ("Veerle naar school brengen").
   return item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind") || (!!item.rit && !!item.anderen?.length);
 }
@@ -151,6 +155,8 @@ export interface Weekstart {
   /** Alle afspraken van de week waarbij iemand moet brengen of halen (ook als dat al geregeld is). */
   ritten: AgendaItem[];
   openRitten: AgendaItem[];
+  /** Afspraken met tijd voor de kinderen waar niemand hoeft te brengen of halen (een gesprek, een herinnering). */
+  verder: AgendaItem[];
   /** Wat samenvalt, als paar (elk paar één keer). */
   botsingen: { a: AgendaItem; b: AgendaItem }[];
   dagenZonderEten: string[];
@@ -191,6 +197,8 @@ export function weekstart(staat: Staat, items: AgendaItem[], maandag: string, va
     inbox: staat.opgemerkt.filter((o) => !o.afgehandeld).length,
     vakanties: [...vak.values()],
     bijzondereDagen: week.filter((i) => i.heleDag && i.leden.some(kind)),
+    // Al het andere voor de kinderen (gesprekken, herinneringen): zo valt er niets weg uit het overzicht.
+    verder: week.filter((i) => !i.heleDag && (i.leden.some(kind) || !!i.anderen?.length) && !brengHaalNodig(i, staat)),
   };
 }
 

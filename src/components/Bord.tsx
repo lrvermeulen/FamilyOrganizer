@@ -515,7 +515,7 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
       </p>
       <AgendaLaden extern={extern} />
 
-      {(w.vakanties.length > 0 || w.bijzondereDagen.length > 0) && (
+      {(w.vakanties.length > 0 || w.bijzondereDagen.length > 0 || w.verder.length > 0) && (
         <div className="kaart">
           <h3>Let op deze week</h3>
           <ul className="lijst">
@@ -527,6 +527,19 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
             {w.bijzondereDagen.map((i) => (
               <li key={i.sleutel}>
                 📅 {kortLabel(i.datum)}: {i.titel} ({i.leden.map((l) => lid(l)?.naam).join(", ")}). Opvang of vervoer nodig?
+              </li>
+            ))}
+            {w.verder.map((i) => (
+              <li key={i.sleutel}>
+                {i.soort === "extern" ? (
+                  <button className="regel" onClick={() => zetRit(i)}>
+                    🗓 {kortLabel(i.datum)} {i.begin}: {i.titel} ({voorNamen(i, staat.leden).join(", ")})
+                  </button>
+                ) : (
+                  <>
+                    🗓 {kortLabel(i.datum)} {i.begin}: {i.titel} ({voorNamen(i, staat.leden).join(", ")})
+                  </>
+                )}
               </li>
             ))}
           </ul>
