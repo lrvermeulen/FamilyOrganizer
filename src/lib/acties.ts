@@ -152,8 +152,10 @@ export const ActieSchema = z.discriminatedUnion("type", [
     datum: Datum,
     titel: z.string().max(200),
     leden: z.array(Id).max(12).default([]),
-    brengt: Id.nullable(),
-    haalt: Id.nullable(),
+    /** Weggelaten = laten zoals het was (het rit-venster zet geen regelaar, het afspraak-venster geen rit). */
+    brengt: Id.nullable().optional(),
+    haalt: Id.nullable().optional(),
+    regelaar: Id.nullable().optional(),
     vast: z.string().max(600).optional(),
   }),
   z.object({ type: z.literal("extern.verbergen"), titel: z.string().trim().min(1).max(200), verbergen: z.boolean() }),
@@ -164,8 +166,9 @@ export const ActieSchema = z.discriminatedUnion("type", [
     titel: z.string().max(200),
     /** Vanaf deze dag: losse keren die eerder voor één keer zijn geregeld, ruimt de app vanaf hier op. */
     vanaf: Datum,
-    brengt: Id.nullable(),
-    haalt: Id.nullable(),
+    brengt: Id.nullable().optional(),
+    haalt: Id.nullable().optional(),
+    regelaar: Id.nullable().optional(),
   }),
   z.object({ type: z.literal("maaltijd.opslaan"), maaltijd: MaaltijdSchema }),
   z.object({
@@ -408,6 +411,7 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
               leden: v.leden,
               brengt: rol === "brengt" ? v.aan : null,
               haalt: rol === "haalt" ? v.aan : null,
+              regelaar: null,
             });
         }
       }
@@ -535,15 +539,21 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
     case "extern.regelen": {
       controleerRol(staat, actie.brengt);
       controleerRol(staat, actie.haalt);
+      controleerRol(staat, actie.regelaar);
+      const oud = staat.externRegelingen.find((r) => r.sleutel === actie.sleutel);
+      const rollen = {
+        brengt: actie.brengt !== undefined ? actie.brengt : (oud?.brengt ?? null),
+        haalt: actie.haalt !== undefined ? actie.haalt : (oud?.haalt ?? null),
+        regelaar: actie.regelaar !== undefined ? actie.regelaar : (oud?.regelaar ?? null),
+      };
       staat.externRegelingen = staat.externRegelingen.filter((r) => r.sleutel !== actie.sleutel);
-      if (actie.brengt || actie.haalt) {
+      if (rollen.brengt || rollen.haalt || rollen.regelaar) {
         staat.externRegelingen.push({
           sleutel: actie.sleutel,
           datum: actie.datum,
           titel: actie.titel,
           leden: actie.leden.filter((l) => staat.leden.some((x) => x.id === l)),
-          brengt: actie.brengt,
-          haalt: actie.haalt,
+          ...rollen,
           vast: actie.vast,
         });
       }
@@ -559,12 +569,23 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
     case "extern.vast": {
       controleerRol(staat, actie.brengt);
       controleerRol(staat, actie.haalt);
+      controleerRol(staat, actie.regelaar);
       // Een nieuwe regeling vanaf deze dag; eerdere keren blijven zoals ze waren.
-      // Leeg (niemand brengt of haalt) betekent: vanaf hier geen vaste regeling meer.
+      // Leeg (niemand brengt, haalt of regelt) betekent: vanaf hier geen vaste regeling meer.
       const eerder = staat.vasteRegelingen.filter((r) => r.sleutel === actie.sleutel && (r.vanaf ?? "") < actie.vanaf);
+      // Wat nu geldt (op of vóór deze dag): wat de actie niet noemt, blijft daarvan staan.
+      const nu = staat.vasteRegelingen
+        .filter((r) => r.sleutel === actie.sleutel && (r.vanaf ?? "") <= actie.vanaf)
+        .sort((a, b) => (a.vanaf ?? "").localeCompare(b.vanaf ?? ""))
+        .at(-1);
+      const rollen = {
+        brengt: actie.brengt !== undefined ? actie.brengt : (nu?.brengt ?? null),
+        haalt: actie.haalt !== undefined ? actie.haalt : (nu?.haalt ?? null),
+        regelaar: actie.regelaar !== undefined ? actie.regelaar : (nu?.regelaar ?? null),
+      };
       staat.vasteRegelingen = staat.vasteRegelingen.filter((r) => r.sleutel !== actie.sleutel || (r.vanaf ?? "") < actie.vanaf);
-      if (actie.brengt || actie.haalt || eerder.length) {
-        staat.vasteRegelingen.push({ sleutel: actie.sleutel, titel: actie.titel, vanaf: actie.vanaf, brengt: actie.brengt, haalt: actie.haalt });
+      if (rollen.brengt || rollen.haalt || rollen.regelaar || eerder.length) {
+        staat.vasteRegelingen.push({ sleutel: actie.sleutel, titel: actie.titel, vanaf: actie.vanaf, ...rollen });
       }
       // Wat eerder per keer was geregeld (vanaf nu), maakt plaats voor de vaste regeling.
       staat.externRegelingen = staat.externRegelingen.filter(

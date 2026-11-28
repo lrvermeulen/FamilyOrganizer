@@ -43,6 +43,8 @@ Installeren en online zetten: zie [SETUP.md](SETUP.md).
 
 **Week doorlopen** laat naast brengen en halen ook alle andere afspraken van de kinderen zien (onder "Let op deze week"), zoals een signaalgesprek of "gymkleren mee". Bij gesprekken voor de ouders ("Signaalgesprek Tobias", "10-minutengesprek", "ouderavond") vraagt de app niet wie het kind brengt.
 
+**Mijn dag** laat zien wat over jou gaat of wat jij doet, en daarnaast alles voor de kinderen waarvan nog niet is afgesproken wie het regelt (een signaalgesprek, gymkleren, een open rit). Tik op "Wie regelt het: ?" en kies Lau, Roos, Samen of Niemand nodig, voor één keer of altijd. Daarna staat het alleen nog bij wie het regelt. Wie het regelt, krijgt er in het inzicht denkwerk voor.
+
 **Tegelijk:** valt een afspraak samen met iets anders voor hetzelfde gezinslid (of de ouder die brengt of haalt), dan zie je waarmee ("Valt samen met Judo"). Wat de hele dag duurt (een hele-dag-afspraak, een stuk van een afspraak over meerdere dagen, of 8 uur of langer) telt niet mee, en twee ritten op precies hetzelfde moment ook niet.
 
 **Laden:** gekoppelde agenda's worden live opgehaald. De app toont meteen wat hij eerder ophaalde (bewaard in de telefoon of tablet) en laat zien wanneer hij bijwerkt. Op de server wordt een agenda 10 minuten bewaard en maar één keer ingelezen; oude herhalingen (wekelijks sinds jaren) slaat hij snel over.

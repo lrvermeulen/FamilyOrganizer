@@ -22,6 +22,22 @@ export function ritOpen(item: AgendaItem, staat: Staat): boolean {
   return brengHaalNodig(item, staat) && ritRollen(item).some((r) => !item[r]);
 }
 
+/**
+ * Moet er nog iemand iets mee? Een rit waarbij nog niemand brengt of haalt, of iets voor de kinderen
+ * (een gesprek, een herinnering, een studiedag) waarvan nog niet is afgesproken wie het regelt.
+ * Zulke afspraken staan ook bij "Mijn dag", tot het is belegd.
+ */
+export function nogOpen(item: AgendaItem, staat: Staat): boolean {
+  if (item.soort === "taak") return false;
+  if (brengHaalNodig(item, staat)) return ritOpen(item, staat);
+  const rol = (id: string) => staat.leden.find((l) => l.id === id)?.rol;
+  const kinderen = item.leden.some((l) => rol(l) === "kind") || !!item.anderen?.length;
+  // Iets van het hele gezin (iedereen erbij) hoeft niemand te regelen.
+  const ouders = staat.leden.filter((l) => l.rol === "ouder");
+  const heleGezin = ouders.length > 0 && ouders.every((o) => item.leden.includes(o.id));
+  return kinderen && !heleGezin && !item.regelaar;
+}
+
 /** Een herinnering in de agenda ("S gymkleren mee", "niet vergeten"), geen afspraak waar je heen moet. */
 const HERINNERING_RE = /\b(mee|meenemen|meegeven|niet vergeten|vergeet|herinnering|denk aan)\b/i;
 /** Iets voor de ouders over een kind ("Signaalgesprek Tobias", "10-minutengesprek", "ouderavond"): het kind gaat niet mee. */
@@ -107,7 +123,7 @@ export function heleDagAchtig(i: AgendaItem): boolean {
 export function botsingen(items: AgendaItem[]): Botsingen {
   const uit: Botsingen = new Map();
   const voeg = (x: AgendaItem, y: AgendaItem) => uit.set(x.sleutel, [...(uit.get(x.sleutel) ?? []), y]);
-  const vast = (i: AgendaItem) => new Set([...i.leden, i.regelaar].filter((x): x is string => !!x));
+  const vast = (i: AgendaItem) => new Set([...i.leden, ...ritDoeners(i.regelaar, [])]);
   const rijders = (i: AgendaItem) => new Set([...ritDoeners(i.brengt, []), ...ritDoeners(i.haalt, [])]);
   const kandidaten = items.filter((i) => !heleDagAchtig(i));
   for (let a = 0; a < kandidaten.length; a++) {

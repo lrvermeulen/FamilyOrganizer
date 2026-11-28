@@ -233,7 +233,10 @@ export function berekenInzicht(staat: Staat, van: string, tot: string, vandaag: 
   // Brengen en halen bij afspraken uit gekoppelde agenda's
   if (extern) {
     for (const i of extern) {
-      if (i.soort !== "extern" || i.datum < van || i.datum > eind || !brengHaalNodig(i, staat)) continue;
+      if (i.soort !== "extern" || i.datum < van || i.datum > eind) continue;
+      // Wie het regelt of erheen gaat (een gesprek op school): denkwerk, zoals bij afspraken in de app.
+      for (const wie of ritDoeners(i.regelaar, staat.leden)) onzichtbaar(wie, PUNTEN_AFSPRAAK, i.datum, "denkwerk", "regelen");
+      if (!brengHaalNodig(i, staat)) continue;
       for (const wie of ritRollen(i).flatMap((r) => ritDoeners(i[r], staat.leden))) {
         doe(wie, REIS_MIN, i.datum);
         if (ouderIds.has(wie)) per.get(wie)!.ritten += 1;
