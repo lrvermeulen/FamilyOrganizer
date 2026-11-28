@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Lid } from "@/lib/types";
 
 export function Bolletje({ lid, klein }: { lid?: Lid; klein?: boolean }) {
@@ -141,6 +141,76 @@ export function DenkwerkStippen({ n }: { n: number }) {
       {[1, 2, 3].map((i) => (
         <i key={i} className={i <= n ? "vol" : ""} />
       ))}
+    </span>
+  );
+}
+
+/**
+ * Een getalveld dat je gewoon kunt leegmaken en opnieuw typen. Pas bij een geldig getal gaat de waarde door;
+ * bij verlaten van het veld komt de laatste geldige waarde terug. Met − en + voor op de telefoon.
+ */
+export function Getal({
+  waarde,
+  zet,
+  min,
+  max,
+  stap = 1,
+  breedte = 80,
+  label,
+  knoppen = true,
+}: {
+  waarde: number;
+  zet: (n: number) => void;
+  min: number;
+  max: number;
+  stap?: number;
+  breedte?: number;
+  label?: string;
+  knoppen?: boolean;
+}) {
+  const [tekst, zetTekst] = useState(String(waarde));
+  useEffect(() => {
+    // Van buiten veranderd (bijvoorbeeld met − of +): tonen.
+    if (Number(tekst) !== waarde) zetTekst(String(waarde));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waarde]);
+  const binnen = (n: number) => Math.max(min, Math.min(max, n));
+  return (
+    <span className="getal-veld">
+      {knoppen && (
+        <button type="button" className="knop klein" aria-label="Minder" onClick={() => zet(binnen(waarde - stap))} disabled={waarde <= min}>
+          −
+        </button>
+      )}
+      <input
+        type="text"
+        inputMode="numeric"
+        aria-label={label}
+        value={tekst}
+        style={{ width: breedte, textAlign: "center" }}
+        onChange={(e) => {
+          const t = e.target.value.replace(/[^0-9]/g, "");
+          zetTekst(t);
+          if (t !== "" && Number(t) >= min && Number(t) <= max) zet(Number(t));
+        }}
+        onBlur={() => zetTekst(String(waarde))}
+      />
+      {knoppen && (
+        <button type="button" className="knop klein" aria-label="Meer" onClick={() => zet(binnen(waarde + stap))} disabled={waarde >= max}>
+          +
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Een naam in de kleur van het gezinslid, voor snel scannen. Zonder lid: een gele "?" (nog niemand). */
+export function Persoon({ lid, voor = "" }: { lid?: Lid; voor?: string }) {
+  if (!lid) return <span className="persoon open">{voor}?</span>;
+  return (
+    <span className="persoon" style={{ background: lid.kleur }}>
+      {voor}
+      {lid.naam}
     </span>
   );
 }

@@ -8,7 +8,7 @@ import { herhalingLabel } from "@/lib/herhaling";
 import { uitvoerderVan, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
 import type { Taak } from "@/lib/types";
 import { useGezin } from "./context";
-import { Blad, Bolletje, DenkwerkStippen, Keuzes } from "./ui";
+import { Blad, Bolletje, DenkwerkStippen, Getal, Keuzes } from "./ui";
 
 /** Bouwstenen voor regels in lijsten: een taak, een agenda-item, en wat je met één keer van een taak kunt doen. */
 
@@ -146,7 +146,7 @@ export function VoorvalBlad({ v, sluit, bewerk }: { v: Voorval; sluit: () => voi
           <Keuzes label="Gedaan door" waarde={door} kies={zetDoor} opties={staat.leden.map((l) => ({ waarde: l.id, label: l.naam }))} />
           <label className="veld" style={{ marginTop: 10 }}>
             <span>Hoe lang duurde het? (minuten)</span>
-            <input type="number" min={0} max={1440} step={5} value={duur} onChange={(e) => zetDuur(Math.max(0, Number(e.target.value) || 0))} />
+            <Getal label="Minuten" waarde={duur} min={0} max={1440} stap={5} zet={zetDuur} />
           </label>
           <button
             className="knop hoofd vol"

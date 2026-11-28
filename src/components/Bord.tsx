@@ -15,7 +15,7 @@ import { MaaltijdBlad } from "./Lijsten";
 import { useExtern } from "./useExtern";
 import { AanDeSlag } from "./AanDeSlag";
 import { ItemRegel, TaakRegel, VoorvalBlad, VraagKnop } from "./Regels";
-import { Blad, Bolletje, Keuzes, LedenKeuze } from "./ui";
+import { Blad, Bolletje, Keuzes, LedenKeuze, Persoon } from "./ui";
 
 function naam(staat: Staat, id: string | null | undefined) {
   return staat.leden.find((l) => l.id === id)?.naam;
@@ -107,13 +107,25 @@ export function BordRaster({
                 {klikEten ? (
                   <button className="raster-item" onClick={() => klikEten(d)}>
                     {b.maaltijd?.wat || <span className="stil">+</span>}
-                    {b.maaltijd?.kok && <span className="rit">{naam(staat, b.maaltijd.kok)} kookt</span>}
+                    {b.maaltijd?.wat && (
+                      <span className="rit">
+                        {b.maaltijd.kok ? (
+                          <Persoon lid={staat.leden.find((l) => l.id === b.maaltijd!.kok)} />
+                        ) : (
+                          <Persoon voor="kok " />
+                        )}
+                      </span>
+                    )}
                   </button>
                 ) : (
                   b.maaltijd?.wat && (
                     <div className="raster-item">
                       {b.maaltijd.wat}
-                      {b.maaltijd.kok && <span className="rit">{naam(staat, b.maaltijd.kok)} kookt</span>}
+                      {b.maaltijd.kok && (
+                        <span className="rit">
+                          <Persoon lid={staat.leden.find((l) => l.id === b.maaltijd!.kok)} />
+                        </span>
+                      )}
                     </div>
                   )
                 )}
@@ -313,7 +325,11 @@ function DagWeergave({
       <button className="kaart eten-kaart" onClick={() => openEten(datum)}>
         <span className="stil klein">🍽 Eten</span>
         <span className="titel">{b.maaltijd?.wat || <span className="stil">Nog niets gepland, tik om te kiezen</span>}</span>
-        {b.maaltijd?.kok && <span className="stil klein">{lid(b.maaltijd.kok)?.naam} kookt</span>}
+        {b.maaltijd?.wat && (
+          <span className="klein">
+            {b.maaltijd.kok ? <Persoon lid={lid(b.maaltijd.kok)} /> : <Persoon />} {b.maaltijd.kok ? "kookt" : "wie kookt?"}
+          </span>
+        )}
       </button>
 
       <div className="kaart">
@@ -367,6 +383,10 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
   const extern = useExtern(maandag, plusDagen(maandag, 6));
   const items = useMemo(() => alleItems(staat, extern.items, maandag, plusDagen(maandag, 6)), [staat, extern.items, maandag]);
   const w = weekstart(staat, items, maandag, vandaagDatum());
+  const zonderKok = Array.from({ length: 7 }, (_, i) => plusDagen(maandag, i)).filter((d) => {
+    const m = staat.maaltijden.find((x) => x.datum === d);
+    return m?.wat && !m.kok;
+  }).length;
   const { ouders, doe, bezig } = useGezin();
   useEffect(() => {
     try {
@@ -376,7 +396,7 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
   const [rit, zetRit] = useState<AgendaItem | null>(null);
   const [eten, zetEten] = useState<string | null>(null);
   const klaar =
-    !w.teDoen.some((v) => !v.taak.eigenaar) && !w.openRitten.length && !w.botsingen.length && !w.dagenZonderEten.length && !w.takenZonderEigenaar && !w.inbox;
+    !zonderKok && !w.teDoen.some((v) => !v.taak.eigenaar) && !w.openRitten.length && !w.botsingen.length && !w.dagenZonderEten.length && !w.takenZonderEigenaar && !w.inbox;
 
   return (
     <Blad titel={`Week ${dag(maandag).weekNumber} doorlopen`} sluit={sluit}>
@@ -421,16 +441,21 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
                   </div>
                   {regels.map((g) => (
                     <button key={g.sleutel} className="weekrit" onClick={() => zetRit(g)}>
+                      <span className="streep" aria-hidden>
+                        {g.leden.map((l) => (
+                          <i key={l} style={{ background: lid(l)?.kleur ?? "var(--zonder)" }} />
+                        ))}
+                      </span>
                       <span className="tijd">{g.begin}</span>
                       <span className="hoofdtekst">
                         <span className="titel">{g.titel}</span>
                         <span className="stil klein"> · {g.leden.map((l) => lid(l)?.naam).join(", ")}</span>
                         <span className="rollen klein">
-                          {ritRollen(g).includes("brengt") && <span className={g.brengt ? "" : "open"}>↗ {lid(g.brengt)?.naam ?? "?"}</span>}
+                          {ritRollen(g).includes("brengt") && <Persoon lid={lid(g.brengt)} voor="↗ " />}
                           {ritRollen(g).includes("haalt") && (
-                            <span className={g.haalt ? "" : "open"}>
-                              ↙ {lid(g.haalt)?.naam ?? "?"}
-                              {g.haalVan ? ` (${g.haalVan}–${g.eind})` : g.eind ? ` (${g.eind})` : ""}
+                            <span>
+                              <Persoon lid={lid(g.haalt)} voor="↙ " />
+                              <span className="stil"> {g.haalVan ? `${g.haalVan}–${g.eind}` : (g.eind ?? "")}</span>
                             </span>
                           )}
                         </span>
@@ -458,9 +483,11 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
                 <div className="titel">
                   <b>{v.taak.titel}</b>
                 </div>
-                <div className="meta">
-                  {v.datum < vandaagDatum() ? `was ${kortLabel(v.datum)}` : `${v.taak.herhaling.soort === "geen" && v.taak.inAgenda ? "uiterlijk " : ""}${kortLabel(v.datum)}`}
-                  {v.taak.eigenaar ? ` · ${lid(v.taak.eigenaar)?.naam}` : ""}
+                <div className="meta rij" style={{ gap: 8 }}>
+                  <span>
+                    {v.datum < vandaagDatum() ? `was ${kortLabel(v.datum)}` : `${v.taak.herhaling.soort === "geen" && v.taak.inAgenda ? "uiterlijk " : ""}${kortLabel(v.datum)}`}
+                  </span>
+                  {v.taak.eigenaar && <Persoon lid={lid(v.taak.eigenaar)} />}
                 </div>
                 {!v.taak.eigenaar && (
                   <div className="rij" style={{ marginTop: 6 }}>
@@ -497,17 +524,35 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
       )}
 
       <div className="kaart">
-        <h3>Eten {w.dagenZonderEten.length ? <span className="label let">{w.dagenZonderEten.length} dagen open</span> : "✓"}</h3>
+        <h3>
+          Eten{" "}
+          {w.dagenZonderEten.length ? <span className="label let">{w.dagenZonderEten.length} dagen open</span> : null}{" "}
+          {zonderKok ? <span className="label let">{zonderKok} zonder kok</span> : null}
+          {!w.dagenZonderEten.length && !zonderKok ? "✓" : null}
+        </h3>
         <div className="keuzes" style={{ marginTop: 6 }}>
           {Array.from({ length: 7 }, (_, i) => plusDagen(maandag, i)).map((d, i) => {
             const m = staat.maaltijden.find((x) => x.datum === d);
+            const kok = m?.kok ? lid(m.kok) : undefined;
             return (
-              <button key={d} className={`chip ${m?.wat ? "" : "leeg"}`} onClick={() => zetEten(d)}>
+              <button
+                key={d}
+                className={`chip eten-chip ${m?.wat ? (kok ? "met-kok" : "zonder-kok") : "leeg"}`}
+                style={kok ? { background: kok.kleur, borderColor: kok.kleur, color: "#fff" } : undefined}
+                onClick={() => zetEten(d)}
+                title={kok ? `${kok.naam} kookt` : m?.wat ? "Nog niemand kookt" : "Nog geen eten"}
+              >
                 {WEEKDAG_KORT[i]}: {m?.wat || "?"}
+                {m?.wat && !kok ? " · kok?" : ""}
               </button>
             );
           })}
         </div>
+        {(zonderKok > 0 || w.dagenZonderEten.length > 0) && (
+          <p className="stil klein" style={{ marginTop: 6 }}>
+            Kleur = wie kookt. Tik op een dag om het eten of de kok te kiezen.
+          </p>
+        )}
       </div>
 
       <div className="kaart">
