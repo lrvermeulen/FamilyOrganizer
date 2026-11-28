@@ -204,12 +204,28 @@ export function Getal({
   );
 }
 
-/** Een naam in de kleur van het gezinslid, voor snel scannen. Zonder lid: een gele "?" (nog niemand). */
-export function Persoon({ lid, voor = "" }: { lid?: Lid; voor?: string }) {
-  if (!lid) return <span className="persoon open">{voor}?</span>;
+/**
+ * Een naam met een klein kleuraccent: het pijltje (brengt ↗ / haalt ↙) of een bolletje in de kleur van het gezinslid,
+ * de naam zelf in gewone tekst. Zonder lid: een gele "?" (nog niemand).
+ */
+export function Persoon({ lid, voor }: { lid?: Lid; voor?: string }) {
+  const teken = voor?.trim();
+  if (!lid) {
+    return (
+      <span className="persoon open">
+        {teken ? <span className="teken">{teken}</span> : null}?
+      </span>
+    );
+  }
   return (
-    <span className="persoon" style={{ background: lid.kleur }}>
-      {voor}
+    <span className="persoon">
+      {teken ? (
+        <span className="teken" style={{ color: lid.kleur }} aria-hidden>
+          {teken}
+        </span>
+      ) : (
+        <i className="stip" style={{ background: lid.kleur }} aria-hidden />
+      )}
       {lid.naam}
     </span>
   );

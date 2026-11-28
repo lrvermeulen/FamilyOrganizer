@@ -1047,18 +1047,27 @@ button.raster-item {
 }
 
 .persoon {
-  display: inline-block;
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
   line-height: 1.2;
-  padding: 2px 8px;
-  border-radius: 999px;
+}
+.persoon .teken {
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+.persoon .stip,
+.eten-chip .stip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
 }
 .persoon.open {
-  background: var(--let-bg);
   color: var(--let);
-  border: 1px dashed var(--let);
+  font-weight: 700;
 }
 .weekrit .streep {
   width: 4px;
@@ -1076,8 +1085,12 @@ button.raster-item {
   align-items: center;
   flex-wrap: wrap;
 }
-.eten-chip.zonder-kok {
-  border: 1.5px dashed var(--let);
+.eten-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.eten-chip .kok-open {
   color: var(--let);
-  background: var(--let-bg);
+  font-weight: 700;
 }

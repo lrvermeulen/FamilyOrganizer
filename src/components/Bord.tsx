@@ -537,20 +537,20 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
             return (
               <button
                 key={d}
-                className={`chip eten-chip ${m?.wat ? (kok ? "met-kok" : "zonder-kok") : "leeg"}`}
-                style={kok ? { background: kok.kleur, borderColor: kok.kleur, color: "#fff" } : undefined}
+                className={`chip eten-chip ${m?.wat ? "" : "leeg"}`}
                 onClick={() => zetEten(d)}
                 title={kok ? `${kok.naam} kookt` : m?.wat ? "Nog niemand kookt" : "Nog geen eten"}
               >
+                {kok && <i className="stip" style={{ background: kok.kleur }} aria-hidden />}
                 {WEEKDAG_KORT[i]}: {m?.wat || "?"}
-                {m?.wat && !kok ? " · kok?" : ""}
+                {m?.wat && !kok && <span className="kok-open">· kok?</span>}
               </button>
             );
           })}
         </div>
         {(zonderKok > 0 || w.dagenZonderEten.length > 0) && (
           <p className="stil klein" style={{ marginTop: 6 }}>
-            Kleur = wie kookt. Tik op een dag om het eten of de kok te kiezen.
+            Het bolletje = wie kookt. Tik op een dag om het eten of de kok te kiezen.
           </p>
         )}
       </div>
