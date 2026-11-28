@@ -8,6 +8,7 @@ import { dag, kortLabel, langLabel, maandagVan, plusDagen, vandaag as vandaagDat
 import { openVoorvallen, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
 import type { Staat, Taak } from "@/lib/types";
 import { vakantieOp } from "@/lib/vakanties";
+import { GEEN, rolNaam, SAMEN } from "@/lib/rollen";
 import { Agenda } from "./Agenda";
 import { useGezin } from "./context";
 import { TaakFormulier } from "./Formulieren";
@@ -73,8 +74,8 @@ export function BordRaster({
                         <span className="tijd">{it.heleDag || !it.begin ? "" : it.begin}</span> {it.titel}
                         {brengHaalNodig(it, staat) && (
                           <span className="rit">
-                            {ritRollen(it).includes("brengt") && (it.brengt ? `↗ ${naam(staat, it.brengt)} ` : "↗ ? ")}
-                            {ritRollen(it).includes("haalt") && (it.haalt ? `↙ ${naam(staat, it.haalt)}` : "↙ ?")}
+                            {ritRollen(it).includes("brengt") && `↗ ${rolNaam(it.brengt, staat.leden) ?? "?"} `}
+                            {ritRollen(it).includes("haalt") && `↙ ${rolNaam(it.haalt, staat.leden) ?? "?"}`}
                           </span>
                         )}
                         {b.botsingen.has(it.sleutel) && <span className="label fout">tegelijk</span>}
@@ -139,6 +140,28 @@ export function BordRaster({
 }
 
 /** Kiezen wie brengt en wie haalt. */
+/** Wie brengt of haalt, met het pijltje in de kleur van die ouder; "samen" met beide kleuren; "niet nodig" grijs. */
+function Rol({ waarde, voor }: { waarde: string | null | undefined; voor: string }) {
+  const { staat, lid } = useGezin();
+  if (waarde === GEEN) return <span className="persoon stil">{voor} niet nodig</span>;
+  if (waarde === SAMEN) {
+    const ouders = staat.leden.filter((l) => l.rol === "ouder");
+    return (
+      <span className="persoon">
+        <span className="teken" aria-hidden>
+          {ouders.map((o) => (
+            <span key={o.id} style={{ color: o.kleur }}>
+              {voor}
+            </span>
+          ))}
+        </span>
+        samen
+      </span>
+    );
+  }
+  return <Persoon lid={lid(waarde)} voor={voor} />;
+}
+
 /** Kiezen wie brengt en wie haalt; bij een reeks voor welke keren, en bij meerdere kinderen voor wie. */
 function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] }; sluit: () => void }) {
   const { staat, doe, bezig } = useGezin();
@@ -152,6 +175,8 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
   const extern = delen.some((d) => d.soort !== "afspraak");
   const opties = [
     ...staat.leden.filter((l) => l.rol === "ouder").map((l) => ({ waarde: l.id as string | null, label: l.naam })),
+    { waarde: SAMEN as string | null, label: "Samen" },
+    { waarde: GEEN as string | null, label: "Niet nodig" },
     { waarde: null, label: "Nog niemand / iemand anders" },
   ];
   const opslaan = async () => {
@@ -277,8 +302,8 @@ function RitRegel({ item, open }: { item: AgendaItem; open: () => void }) {
   if (!brengHaalNodig(item, staat)) return null;
   return (
     <button className="ritregel" onClick={open}>
-      {ritRollen(item).includes("brengt") && <span className={item.brengt ? "" : "open"}>Brengt: {naam(staat, item.brengt) ?? "?"}</span>}
-      {ritRollen(item).includes("haalt") && <span className={item.haalt ? "" : "open"}>Haalt: {naam(staat, item.haalt) ?? "?"}</span>}
+      {ritRollen(item).includes("brengt") && <span className={item.brengt ? "" : "open"}>Brengt: {rolNaam(item.brengt, staat.leden) ?? "?"}</span>}
+      {ritRollen(item).includes("haalt") && <span className={item.haalt ? "" : "open"}>Haalt: {rolNaam(item.haalt, staat.leden) ?? "?"}</span>}
     </button>
   );
 }
@@ -451,10 +476,10 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
                         <span className="titel">{g.titel}</span>
                         <span className="stil klein"> · {g.leden.map((l) => lid(l)?.naam).join(", ")}</span>
                         <span className="rollen klein">
-                          {ritRollen(g).includes("brengt") && <Persoon lid={lid(g.brengt)} voor="↗ " />}
+                          {ritRollen(g).includes("brengt") && <Rol waarde={g.brengt} voor="↗" />}
                           {ritRollen(g).includes("haalt") && (
                             <span>
-                              <Persoon lid={lid(g.haalt)} voor="↙ " />
+                              <Rol waarde={g.haalt} voor="↙" />
                               <span className="stil"> {g.haalVan ? `${g.haalVan}–${g.eind}` : (g.eind ?? "")}</span>
                             </span>
                           )}
@@ -517,7 +542,7 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
           </h3>
           {w.botsingen.map((i) => (
             <div key={i.sleutel} className="klein" style={{ marginTop: 6 }}>
-              <b>{kortLabel(i.datum)}</b> {i.begin}–{i.eind} {i.titel} ({[...i.leden, i.brengt, i.haalt].map((l) => lid(l)?.naam).filter(Boolean).join(", ")})
+              <b>{kortLabel(i.datum)}</b> {i.begin}–{i.eind} {i.titel} ({[...i.leden, i.brengt, i.haalt].map((l) => rolNaam(l, staat.leden)).filter(Boolean).join(", ")})
             </div>
           ))}
         </div>

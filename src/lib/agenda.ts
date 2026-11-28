@@ -1,6 +1,7 @@
 import { keren } from "./afspraken";
 import { minutenTussen } from "./datum";
 import { ritIn } from "./leden";
+import { doetRit } from "./rollen";
 import { voorvallen } from "./herhaling";
 import { voorvallenInPeriode } from "./taken";
 import type { Staat } from "./types";
@@ -141,7 +142,7 @@ export function sorteer(items: AgendaItem[]): AgendaItem[] {
 
 /** Gaat het item over dit gezinslid? */
 export function betreft(item: AgendaItem, lid: string): boolean {
-  return item.leden.includes(lid) || item.regelaar === lid || item.brengt === lid || item.haalt === lid;
+  return item.leden.includes(lid) || item.regelaar === lid || doetRit(item.brengt, lid) || doetRit(item.haalt, lid);
 }
 
 /** Zet brengen en halen bij afspraken uit gekoppelde agenda's (die bewaart de app apart). */

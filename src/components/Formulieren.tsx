@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { AfspraakInvoer, TaakInvoer } from "@/lib/acties";
 import { keerOp, type Bereik } from "@/lib/afspraken";
+import { GEEN, SAMEN } from "@/lib/rollen";
 import { kortLabel, vandaag as vandaagDatum, WEEKDAG_KORT } from "@/lib/datum";
 import { herhalingLabel } from "@/lib/herhaling";
 import { CATEGORIEEN, DENKWERK, type Afspraak, type Categorie, type Denkwerk, type Herhaling, type Taak, type Werksoort } from "@/lib/types";
@@ -373,6 +374,8 @@ export function AfspraakFormulier({
                     {o.naam}
                   </option>
                 ))}
+                <option value={SAMEN}>Samen</option>
+                <option value={GEEN}>Niet nodig</option>
               </select>
             </label>
             <label className="veld" style={{ margin: 0 }}>
@@ -384,6 +387,8 @@ export function AfspraakFormulier({
                     {o.naam}
                   </option>
                 ))}
+                <option value={SAMEN}>Samen</option>
+                <option value={GEEN}>Niet nodig</option>
               </select>
             </label>
           </div>
@@ -399,7 +404,7 @@ export function AfspraakFormulier({
                 </span>
               </span>
             </label>
-            {a.haalt && (
+            {a.haalt && a.haalt !== GEEN && (
               <label className="veld">
                 <span>Ophalen vanaf (optioneel, bijvoorbeeld bij BSO)</span>
                 <input type="time" value={a.haalVan ?? ""} onChange={(e) => wijzig({ haalVan: e.target.value || undefined })} />

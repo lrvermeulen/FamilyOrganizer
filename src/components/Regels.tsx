@@ -7,6 +7,7 @@ import { kortLabel, langLabel, plusDagen, urenLabel, vandaag as vandaagDatum } f
 import { herhalingLabel } from "@/lib/herhaling";
 import { uitvoerderVan, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
 import type { Taak } from "@/lib/types";
+import { rolNaam } from "@/lib/rollen";
 import { useGezin } from "./context";
 import { Blad, Bolletje, DenkwerkStippen, Getal, Keuzes } from "./ui";
 
@@ -204,7 +205,7 @@ export function VoorvalBlad({ v, sluit, bewerk }: { v: Voorval; sluit: () => voi
 }
 
 export function ItemRegel({ item, klik, zonderRit }: { item: AgendaItem; klik?: () => void; zonderRit?: boolean }) {
-  const { lid } = useGezin();
+  const { lid, staat } = useGezin();
   const leden = item.leden.map((l) => lid(l)).filter((l) => !!l);
   const inhoud = (
     <>
@@ -222,8 +223,8 @@ export function ItemRegel({ item, klik, zonderRit }: { item: AgendaItem; klik?: 
             item.eind && !item.heleDag ? `tot ${item.eind}` : "",
             item.locatie,
             item.soort === "afspraak" && item.regelaar ? `regelt: ${lid(item.regelaar)?.naam}` : "",
-            !zonderRit && item.brengt ? `brengt: ${lid(item.brengt)?.naam}` : "",
-            !zonderRit && item.haalt ? `haalt: ${lid(item.haalt)?.naam}` : "",
+            !zonderRit && item.brengt ? `brengt: ${rolNaam(item.brengt, staat.leden)}` : "",
+            !zonderRit && item.haalt ? `haalt: ${rolNaam(item.haalt, staat.leden)}` : "",
             item.bron ? `uit ${item.bron}` : "",
           ]
             .filter(Boolean)

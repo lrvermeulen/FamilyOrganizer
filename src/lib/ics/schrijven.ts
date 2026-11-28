@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { appItems, eindNa, type AgendaItem } from "../agenda";
 import { dag, plusDagen, TIJDZONE } from "../datum";
 import type { Staat } from "../types";
+import { doetRit, SAMEN } from "../rollen";
 import { vakantiesIn } from "../vakanties";
 
 /** Tekst veilig maken voor iCal (RFC 5545, 3.3.11). */
@@ -63,18 +64,21 @@ type Moment = AgendaItem & { vasteTitel?: string };
 function momenten(staat: Staat, item: AgendaItem, opties: FeedOpties): Moment[] {
   const lid = opties.lid;
   if (!lid || item.soort !== "afspraak" || item.rit || item.heleDag || !item.begin || item.leden.includes(lid)) return [item];
-  if (item.brengt !== lid && item.haalt !== lid) return [item];
+  const brengt = doetRit(item.brengt, lid, staat.leden);
+  const haalt = doetRit(item.haalt, lid, staat.leden);
+  if (!brengt && !haalt) return [item];
+  const samen = (w: string | null | undefined) => (w === SAMEN ? ", samen" : "");
   const namen = item.leden.map((l) => naamVan(staat, l)).filter(Boolean).join(" en ");
   const uit: Moment[] = [];
-  if (item.brengt === lid) {
-    uit.push({ ...item, sleutel: `${item.sleutel}-brengen`, eind: eindNa(item.begin, 15), vasteTitel: `${namen} brengen (${item.titel})` });
+  if (brengt) {
+    uit.push({ ...item, sleutel: `${item.sleutel}-brengen`, eind: eindNa(item.begin, 15), vasteTitel: `${namen} brengen (${item.titel}${samen(item.brengt)})` });
   }
-  if (item.haalt === lid) {
+  if (haalt) {
     const eind = item.eind ?? eindNa(item.begin, 60);
     uit.push(
       item.haalVan
-        ? { ...item, sleutel: `${item.sleutel}-halen`, begin: item.haalVan, eind, vasteTitel: `${namen} halen (${item.titel}, tussen ${item.haalVan} en ${eind})` }
-        : { ...item, sleutel: `${item.sleutel}-halen`, begin: eind, eind: eindNa(eind, 15), vasteTitel: `${namen} halen (${item.titel})` },
+        ? { ...item, sleutel: `${item.sleutel}-halen`, begin: item.haalVan, eind, vasteTitel: `${namen} halen (${item.titel}, tussen ${item.haalVan} en ${eind}${samen(item.haalt)})` }
+        : { ...item, sleutel: `${item.sleutel}-halen`, begin: eind, eind: eindNa(eind, 15), vasteTitel: `${namen} halen (${item.titel}${samen(item.haalt)})` },
     );
   }
   return uit;
@@ -102,7 +106,12 @@ export function schrijfFeed(staat: Staat, opties: FeedOpties): string {
   const stempel = opties.nu.toUTC().toFormat("yyyyMMdd'T'HHmmss'Z'");
   const items = appItems(staat, opties.van, opties.tot).filter(
     // Een persoonlijke agenda: wat over jou gaat, wat je regelt, en de ritten waarbij jij brengt of haalt.
-    (i) => !opties.lid || i.leden.includes(opties.lid) || i.regelaar === opties.lid || i.brengt === opties.lid || i.haalt === opties.lid,
+    (i) =>
+      !opties.lid ||
+      i.leden.includes(opties.lid) ||
+      i.regelaar === opties.lid ||
+      doetRit(i.brengt, opties.lid, staat.leden) ||
+      doetRit(i.haalt, opties.lid, staat.leden),
   );
   const r: string[] = [
     "BEGIN:VCALENDAR",

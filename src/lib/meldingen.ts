@@ -1,4 +1,5 @@
 import { ritRollen, type AgendaItem } from "./agenda";
+import { doetRit, rolNaam, SAMEN } from "./rollen";
 import { bordTaken } from "./bord";
 import { minutenTussen } from "./datum";
 import { openVoorvallen, uitvoerderVanKeer } from "./taken";
@@ -34,7 +35,7 @@ function minuut(klok: string) {
 function ritTekst(staat: Staat, item: AgendaItem, lid: string): string {
   const kind = item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind");
   if (!kind || item.heleDag || !item.begin) return "";
-  const wie = (x: string | null | undefined) => (x === lid ? "jij" : (naam(staat, x) ?? "nog niemand"));
+  const wie = (x: string | null | undefined) => rolNaam(x, staat.leden, lid) ?? "nog niemand";
   return ` (${ritRollen(item)
     .map((r) => `${r === "brengt" ? "brengt" : "haalt"}: ${wie(item[r])}`)
     .join(", ")})`;
@@ -92,14 +93,16 @@ export function teVersturen(
         const momenten: { klok: string; titel: string; tekst: string; soort: string }[] = [];
         const eind = i.eind ?? i.begin;
         const haalMoment = i.haalVan ?? eind;
-        if (i.rit === "halen" && i.haalt === ouder.id) {
+        const brengtIk = doetRit(i.brengt, ouder.id, staat.leden);
+        const haaltIk = doetRit(i.haalt, ouder.id, staat.leden);
+        if (i.rit === "halen" && haaltIk) {
           momenten.push({ klok: i.begin, titel: `${i.titel}`, tekst: `Jij haalt ${kinderen}.`, soort: "halen" });
         } else {
-          if (i.brengt === ouder.id) momenten.push({ klok: i.begin, titel: `${kinderen} brengen (${i.titel})`, tekst: `Jij brengt.`, soort: "brengen" });
+          if (brengtIk) momenten.push({ klok: i.begin, titel: `${kinderen} brengen (${i.titel})`, tekst: i.brengt === SAMEN ? "Jullie brengen samen." : "Jij brengt.", soort: "brengen" });
           else if (i.regelaar === ouder.id || i.leden.includes(ouder.id)) momenten.push({ klok: i.begin, titel: i.titel, tekst: "", soort: "begin" });
-          if (i.haalt === ouder.id && !i.rit) {
+          if (haaltIk && !i.rit) {
             const tussen = i.haalVan ? `tussen ${i.haalVan} en ${eind}` : `om ${eind}`;
-            momenten.push({ klok: haalMoment, titel: `${kinderen} halen (${i.titel})`, tekst: `Jij haalt, ${tussen}.`, soort: "halen" });
+            momenten.push({ klok: haalMoment, titel: `${kinderen} halen (${i.titel})`, tekst: `${i.haalt === SAMEN ? "Jullie halen samen" : "Jij haalt"}, ${tussen}.`, soort: "halen" });
           }
         }
         for (const m of momenten) {
