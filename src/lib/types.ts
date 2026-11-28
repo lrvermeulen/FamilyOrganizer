@@ -372,6 +372,8 @@ export const StaatSchema = z.object({
   verzettingen: z.array(VerzettingSchema).default([]),
   toewijzingen: z.array(ToewijzingSchema).default([]),
   verzoeken: z.array(VerzoekSchema).default([]),
+  /** Titels van afspraken uit gekoppelde agenda's die de app niet toont (zoals "BSO"); hoofdletters tellen niet. */
+  verborgen: z.array(z.string().max(200)).max(200).default([]),
   /** Kinderen van buiten het gezin die vaak meerijden ("Veerle"): herkend in ritten uit de agenda. */
   bekenden: z.array(z.string().trim().min(1).max(40)).max(50).default([]),
   /** Regio voor de schoolvakanties; null = niet tonen. */

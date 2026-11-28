@@ -451,6 +451,30 @@ export function Gezin() {
         <button className="knop klein" onClick={() => zetBewerkAgenda("nieuw")}>
           + Agenda koppelen
         </button>
+        {staat.agendas.length > 0 && (
+          <>
+            <div className="veld-label" style={{ marginTop: 16 }}>
+              Verborgen in de app
+            </div>
+            {staat.verborgen.length === 0 ? (
+              <p className="stil klein">
+                Niets. Staat er iets in een gekoppelde agenda dat jullie hier niet hoeven te zien (zoals BSO)? Tik erop in de agenda of op
+                het bord en kies &quot;Verbergen&quot;. In de agenda zelf blijft het staan.
+              </p>
+            ) : (
+              <ul className="lijst">
+                {staat.verborgen.map((t) => (
+                  <li key={t} className="rij tussen">
+                    <span>{t}</span>
+                    <button className="knop klein stil" disabled={bezig} onClick={() => doe({ type: "extern.verbergen", titel: t, verbergen: false })}>
+                      Weer tonen
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </div>
 
       <Meldingen />

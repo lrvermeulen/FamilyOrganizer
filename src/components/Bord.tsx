@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Bereik } from "@/lib/afspraken";
 import { betreft, ritRollen, vasteSleutel, voorNamen, type AgendaItem } from "@/lib/agenda";
-import { alleItems, bordDag, brengHaalNodig, groepeer, ritOpen, weekstart, weekVoorWeekstart } from "@/lib/bord";
+import { alleItems, bordDag, brengHaalNodig, groepeer, ritOpen, tegelijkTekst, weekstart, weekVoorWeekstart } from "@/lib/bord";
 import { dag, kortLabel, langLabel, maandagVan, plusDagen, vandaag as vandaagDatum, WEEKDAG_KORT, WEEKDAG_LANG } from "@/lib/datum";
 import { openVoorvallen, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
 import type { Staat, Taak } from "@/lib/types";
@@ -13,6 +13,7 @@ import { Agenda } from "./Agenda";
 import { useGezin } from "./context";
 import { TaakFormulier } from "./Formulieren";
 import { MaaltijdBlad } from "./Lijsten";
+import { AgendaLaden } from "./AgendaLaden";
 import { useExtern } from "./useExtern";
 import { AanDeSlag } from "./AanDeSlag";
 import { ItemRegel, TaakRegel, VoorvalBlad, VraagKnop } from "./Regels";
@@ -78,7 +79,9 @@ export function BordRaster({
                             {ritRollen(it).includes("haalt") && `↙ ${rolNaam(it.haalt, staat.leden) ?? "?"}`}
                           </span>
                         )}
-                        {b.botsingen.has(it.sleutel) && <span className="label fout">tegelijk</span>}
+                        {b.botsingen.has(it.sleutel) && (
+                          <span className="label fout">{tegelijkTekst(b.botsingen.get(it.sleutel)).replace("Valt samen met", "tegelijk met")}</span>
+                        )}
                       </>
                     );
                     return klikItem ? (
@@ -160,6 +163,48 @@ function Rol({ waarde, voor }: { waarde: string | null | undefined; voor: string
     );
   }
   return <Persoon lid={lid(waarde)} voor={voor} />;
+}
+
+/** Een afspraak uit een gekoppelde agenda (of een rit): brengen en halen regelen, of hem verbergen in de app. */
+function ExternBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] }; sluit: () => void }) {
+  const { staat } = useGezin();
+  if (item.soort !== "extern" || brengHaalNodig(item, staat)) return <RitBlad item={item} sluit={sluit} />;
+  return (
+    <Blad titel={`${item.titel} · ${kortLabel(item.datum)}`} sluit={sluit}>
+      <p className="stil klein">
+        {item.heleDag || !item.begin ? "Hele dag" : `${item.begin}${item.eind ? `–${item.eind}` : ""}`}
+        {voorNamen(item, staat.leden).length ? ` · ${voorNamen(item, staat.leden).join(", ")}` : ""}
+        {item.bron ? ` · uit ${item.bron}` : ""}
+      </p>
+      {item.locatie && <p className="klein">{item.locatie}</p>}
+      <VerbergKnop item={item} klaar={sluit} />
+    </Blad>
+  );
+}
+
+/** Een afspraak uit een gekoppelde agenda niet meer tonen in de app (hij blijft in de agenda zelf staan). */
+function VerbergKnop({ item, klaar }: { item: AgendaItem; klaar: () => void }) {
+  const { doe, bezig } = useGezin();
+  return (
+    <div className="stapel" style={{ marginTop: 16 }}>
+      <div className="veld-label">Niet nodig in de app?</div>
+      <div>
+        <button
+          className="knop klein"
+          disabled={bezig}
+          onClick={async () => {
+            if (await doe({ type: "extern.verbergen", titel: item.titel, verbergen: true })) klaar();
+          }}
+        >
+          Verberg &quot;{item.titel}&quot; in de app
+        </button>
+      </div>
+      <p className="stil klein">
+        Elke afspraak met deze naam uit {item.bron ? `"${item.bron}"` : "een gekoppelde agenda"} (en andere gekoppelde agenda&apos;s) verdwijnt uit
+        de app. In de agenda zelf blijft hij gewoon staan. Terugzetten kan bij Gezin.
+      </p>
+    </div>
+  );
 }
 
 /** Kiezen wie brengt en wie haalt; bij een reeks voor welke keren, en bij meerdere kinderen voor wie. */
@@ -329,6 +374,7 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
           ))}
         </div>
       </div>
+      {extern && <VerbergKnop item={eerste} klaar={sluit} />}
     </Blad>
   );
 }
@@ -402,7 +448,9 @@ function DagWeergave({
             <RitRegel item={g} open={() => openRit(g)} />
             {g.groep.some((i) => b.botsingen.has(i.sleutel)) && (
               <div className="label fout" style={{ margin: "-2px 0 6px" }}>
-                Valt samen met iets anders
+                {tegelijkTekst(
+                  g.groep.flatMap((i) => b.botsingen.get(i.sleutel) ?? []).filter((x) => !g.groep.some((i) => i.sleutel === x.sleutel)),
+                )}
               </div>
             )}
           </div>
@@ -464,8 +512,8 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
       <p className="stil klein">
         {kortLabel(maandag)} t/m {kortLabel(plusDagen(maandag, 6))}. Loop samen langs wat er nog open staat, dan weet iedereen waar hij aan
         toe is.
-        {extern.laden ? " Gekoppelde agenda's laden…" : ""}
       </p>
+      <AgendaLaden extern={extern} />
 
       {(w.vakanties.length > 0 || w.bijzondereDagen.length > 0) && (
         <div className="kaart">
@@ -576,9 +624,10 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
           <h3>
             Tegelijk <span className="label fout">{w.botsingen.length}</span>
           </h3>
-          {w.botsingen.map((i) => (
-            <div key={i.sleutel} className="klein" style={{ marginTop: 6 }}>
-              <b>{kortLabel(i.datum)}</b> {i.begin}–{i.eind} {i.titel} ({[...i.leden, i.brengt, i.haalt].map((l) => rolNaam(l, staat.leden)).filter(Boolean).join(", ")})
+          {w.botsingen.map(({ a, b }) => (
+            <div key={`${a.sleutel}|${b.sleutel}`} className="klein" style={{ marginTop: 6 }}>
+              <b>{kortLabel(a.datum)}</b> {a.begin}–{a.eind} {a.titel} ({voorNamen(a, staat.leden).join(", ")}) valt samen met {b.begin}–{b.eind}{" "}
+              {b.titel} ({voorNamen(b, staat.leden).join(", ")})
             </div>
           ))}
         </div>
@@ -641,7 +690,7 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
       </div>
       {klaar && <div className="uitleg">Alles staat klaar voor de week. 🎉</div>}
 
-      {rit && <RitBlad item={rit} sluit={() => zetRit(null)} />}
+      {rit && <ExternBlad item={rit} sluit={() => zetRit(null)} />}
       {eten && <MaaltijdBlad datum={eten} sluit={() => zetEten(null)} />}
     </Blad>
   );
@@ -685,7 +734,7 @@ export function Bord({ naarTab, bewerkAfspraak, nieuweAfspraak }: { naarTab: (t:
 
   const openItem = (i: AgendaItem) => {
     if (i.soort === "afspraak") bewerkAfspraak(i.refId, i.origineel);
-    else if (brengHaalNodig(i, staat)) zetRit(i);
+    else if (i.soort === "extern" || brengHaalNodig(i, staat)) zetRit(i);
   };
 
   return (
@@ -718,9 +767,10 @@ export function Bord({ naarTab, bewerkAfspraak, nieuweAfspraak }: { naarTab: (t:
         />
       </div>
 
+      <AgendaLaden extern={extern} />
       {extern.fouten.map((f) => (
         <div className="waarschuwing" key={f.agenda}>
-          De agenda &quot;{f.agenda}&quot; kon niet worden geladen: {f.fout}.
+          De agenda &quot;{f.agenda}&quot; kon niet worden geladen: {f.fout}.{extern.uitOpslag ? " Je ziet de laatst opgehaalde versie." : ""}
         </div>
       ))}
 
@@ -808,9 +858,9 @@ export function Bord({ naarTab, bewerkAfspraak, nieuweAfspraak }: { naarTab: (t:
         </>
       )}
 
-      {stand === "lijst" && <Agenda naarTab={naarTab} nieuweAfspraak={nieuweAfspraak} bewerkAfspraak={bewerkAfspraak} kop={false} />}
+      {stand === "lijst" && <Agenda naarTab={naarTab} nieuweAfspraak={nieuweAfspraak} bewerkAfspraak={bewerkAfspraak} openExtern={zetRit} kop={false} />}
 
-      {rit && <RitBlad item={rit} sluit={() => zetRit(null)} />}
+      {rit && <ExternBlad item={rit} sluit={() => zetRit(null)} />}
       {eten && <MaaltijdBlad datum={eten} sluit={() => zetEten(null)} />}
       {voorval && (
         <VoorvalBlad

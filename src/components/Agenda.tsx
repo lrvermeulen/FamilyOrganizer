@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { betreft, overlapt, type AgendaItem } from "@/lib/agenda";
-import { alleItems } from "@/lib/bord";
+import { betreft, type AgendaItem } from "@/lib/agenda";
+import { alleItems, botsingen, tegelijkTekst } from "@/lib/bord";
 import { dag, kortLabel, maandagVan, plusDagen, vandaag as vandaagDatum, WEEKDAG_LANG } from "@/lib/datum";
 import { useGezin } from "./context";
+import { AgendaLaden } from "./AgendaLaden";
 import { useExtern } from "./useExtern";
 import { ItemRegel } from "./Regels";
 import { LedenKeuze } from "./ui";
@@ -13,10 +14,13 @@ export function Agenda({
   nieuweAfspraak,
   bewerkAfspraak,
   naarTab,
+  openExtern,
   kop = true,
 }: {
   nieuweAfspraak: (datum: string) => void;
   bewerkAfspraak: (id: string, origineel?: string) => void;
+  /** Een afspraak uit een gekoppelde agenda openen (brengen en halen, verbergen). */
+  openExtern?: (item: AgendaItem) => void;
   naarTab: (t: string) => void;
   kop?: boolean;
 }) {
@@ -35,21 +39,8 @@ export function Agenda({
     [staat, maandag, zondag, extern.items, filter],
   );
 
-  // Botsingen: twee dingen tegelijk voor hetzelfde gezinslid (een kind, of de ouder die het regelt).
-  const botsingen = useMemo(() => {
-    const uit = new Set<string>();
-    const wie = (i: AgendaItem) => new Set([...i.leden, i.regelaar, i.brengt, i.haalt].filter((x): x is string => !!x));
-    for (let a = 0; a < items.length; a++) {
-      for (let b = a + 1; b < items.length && items[b].datum === items[a].datum; b++) {
-        const wa = wie(items[a]);
-        if ([...wie(items[b])].some((x) => wa.has(x)) && overlapt(items[a], items[b])) {
-          uit.add(items[a].sleutel);
-          uit.add(items[b].sleutel);
-        }
-      }
-    }
-    return uit;
-  }, [items]);
+  // Botsingen: twee dingen tegelijk voor hetzelfde gezinslid (wat de hele dag duurt telt niet mee).
+  const tegelijk = useMemo(() => botsingen(items), [items]);
 
   const d0 = dag(maandag);
   return (
@@ -84,9 +75,9 @@ export function Agenda({
         />
         <div className="stil klein" style={{ marginTop: 4 }}>
           {filter.length ? "Alleen de gekozen gezinsleden" : "Tik op een naam om te filteren"}
-          {extern.laden ? " · gekoppelde agenda's laden…" : ""}
         </div>
       </div>
+      <AgendaLaden extern={extern} />
 
       {extern.fouten.map((f) => (
         <div className="waarschuwing" key={f.agenda}>
@@ -118,10 +109,19 @@ export function Agenda({
             {vandeDag.length === 0 && <div className="stil klein" style={{ margin: "0 2px 6px" }}>—</div>}
             {vandeDag.map((item) => (
               <div key={item.sleutel}>
-                <ItemRegel item={item} klik={item.soort === "afspraak" ? () => bewerkAfspraak(item.refId, item.origineel) : undefined} />
-                {botsingen.has(item.sleutel) && (
+                <ItemRegel
+                  item={item}
+                  klik={
+                    item.soort === "afspraak"
+                      ? () => bewerkAfspraak(item.refId, item.origineel)
+                      : item.soort === "extern" && openExtern
+                        ? () => openExtern(item)
+                        : undefined
+                  }
+                />
+                {tegelijk.has(item.sleutel) && (
                   <div className="label fout" style={{ margin: "-2px 0 6px 62px" }}>
-                    Valt samen met iets anders
+                    {tegelijkTekst(tegelijk.get(item.sleutel))}
                   </div>
                 )}
               </div>
