@@ -3,11 +3,12 @@
 import { useState } from "react";
 import type { AfspraakInvoer, TaakInvoer } from "@/lib/acties";
 import { keerOp, type Bereik } from "@/lib/afspraken";
+import { GEEN, SAMEN } from "@/lib/rollen";
 import { kortLabel, vandaag as vandaagDatum, WEEKDAG_KORT } from "@/lib/datum";
 import { herhalingLabel } from "@/lib/herhaling";
 import { CATEGORIEEN, DENKWERK, type Afspraak, type Categorie, type Denkwerk, type Herhaling, type Taak, type Werksoort } from "@/lib/types";
 import { useGezin } from "./context";
-import { Blad, Keuzes, LedenKeuze } from "./ui";
+import { Blad, Getal, Keuzes, LedenKeuze } from "./ui";
 
 function HerhalingVeld({ waarde, zet, metDoorlopend }: { waarde: Herhaling; zet: (h: Herhaling) => void; metDoorlopend?: boolean }) {
   const [een, meer] = {
@@ -36,18 +37,11 @@ function HerhalingVeld({ waarde, zet, metDoorlopend }: { waarde: Herhaling; zet:
       />
       {waarde.soort !== "geen" && (
         <div style={{ marginTop: 10 }} className="stapel">
-          <label className="rij">
+          <div className="rij">
             <span>{waarde.soort === "doorlopend" ? "Ongeveer" : "Elke"}</span>
-            <input
-              type="number"
-              min={1}
-              max={52}
-              value={waarde.interval}
-              style={{ width: 80 }}
-              onChange={(e) => zet({ ...waarde, interval: Math.max(1, Math.min(52, Number(e.target.value) || 1)) })}
-            />
+            <Getal label="Hoe vaak" waarde={waarde.interval} min={1} max={52} breedte={56} zet={(interval) => zet({ ...waarde, interval })} />
             <span>{waarde.interval === 1 ? een : meer}</span>
-          </label>
+          </div>
           {waarde.soort === "doorlopend" && (
             <div className="stil klein">
               Iets zonder vaste momenten, zoals troosten of merken hoe het met de kinderen gaat. Het komt niet op de takenlijst, maar telt
@@ -208,14 +202,7 @@ export function TaakFormulier({
         </div>
         <label className="veld">
           <span>Hoe lang duurt het uitvoeren? (minuten)</span>
-          <input
-            type="number"
-            min={0}
-            max={1440}
-            step={5}
-            value={t.duurMin}
-            onChange={(e) => wijzig({ duurMin: Math.max(0, Math.min(1440, Number(e.target.value) || 0)) })}
-          />
+          <Getal label="Minuten" waarde={t.duurMin} min={0} max={1440} stap={5} zet={(duurMin) => wijzig({ duurMin })} />
         </label>
         <div className="veld" style={{ marginBottom: 12 }}>
           <span className="veld-label">Voor wie? (optioneel)</span>
@@ -387,6 +374,8 @@ export function AfspraakFormulier({
                     {o.naam}
                   </option>
                 ))}
+                <option value={SAMEN}>Samen</option>
+                <option value={GEEN}>Niet nodig</option>
               </select>
             </label>
             <label className="veld" style={{ margin: 0 }}>
@@ -398,6 +387,8 @@ export function AfspraakFormulier({
                     {o.naam}
                   </option>
                 ))}
+                <option value={SAMEN}>Samen</option>
+                <option value={GEEN}>Niet nodig</option>
               </select>
             </label>
           </div>
@@ -413,7 +404,7 @@ export function AfspraakFormulier({
                 </span>
               </span>
             </label>
-            {a.haalt && (
+            {a.haalt && a.haalt !== GEEN && (
               <label className="veld">
                 <span>Ophalen vanaf (optioneel, bijvoorbeeld bij BSO)</span>
                 <input type="time" value={a.haalVan ?? ""} onChange={(e) => wijzig({ haalVan: e.target.value || undefined })} />

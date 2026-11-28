@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { splitsBoodschappen } from "./boodschappen";
 import { alsDatum, dag } from "./datum";
 import { herkenLeden, ritIn, type Rit } from "./leden";
+import { SAMEN } from "./rollen";
 import type { Herhaling, Lid } from "./types";
 
 /**
@@ -257,7 +258,7 @@ export function leesRegel(regel: string, opties: { vandaag: string; leden: Lid[]
     ["haalt", /\bhaalt\s+(\p{L}+)/iu],
   ] as const) {
     const m = re.exec(bron);
-    const wie = m ? ouderVan(m[1]) : undefined;
+    const wie = m ? (/^samen$/i.test(m[1]) ? SAMEN : ouderVan(m[1])) : undefined;
     if (m && wie) {
       rollen[rol] = wie;
       rollen.stukken.push(m[0]);

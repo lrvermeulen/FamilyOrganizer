@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { keerOp, splitsAfspraak, veldenVan, verwijderAfspraak, wijzigAfspraak } from "./afspraken";
 import { afdelingVan } from "./boodschappen";
+import { isSpeciaal } from "./rollen";
 import {
   AfspraakSchema,
   CategorieSchema,
@@ -184,6 +185,12 @@ function vind<T extends { id: string }>(lijst: T[], id: string, wat: string): T 
   const x = lijst.find((i) => i.id === id);
   if (!x) throw new ActieFout(`${wat} niet gevonden`);
   return x;
+}
+
+/** Een brenger of haler: een gezinslid, of samen / niet nodig. */
+function controleerRol(staat: Staat, id: string | null | undefined) {
+  if (isSpeciaal(id)) return;
+  controleerLid(staat, id);
 }
 
 function controleerLid(staat: Staat, id: string | null | undefined, ouder = false) {
@@ -401,8 +408,8 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
       const a = actie.afspraak;
       a.leden.forEach((l) => controleerLid(staat, l));
       controleerLid(staat, a.regelaar, true);
-      controleerLid(staat, a.brengt);
-      controleerLid(staat, a.haalt);
+      controleerRol(staat, a.brengt);
+      controleerRol(staat, a.haalt);
       const bestaand = a.id ? staat.afspraken.find((x) => x.id === a.id) : undefined;
       const afspraak = AfspraakSchema.parse({
         ...a,
@@ -437,8 +444,8 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
       break;
     case "afspraak.ritten": {
       const a = vind(staat.afspraken, actie.id, "Afspraak");
-      controleerLid(staat, actie.brengt);
-      controleerLid(staat, actie.haalt);
+      controleerRol(staat, actie.brengt);
+      controleerRol(staat, actie.haalt);
       const rollen = { brengt: actie.brengt, haalt: actie.haalt };
       if (actie.voor?.length) splitsAfspraak(staat, a, actie.origineel, actie.bereik, actie.voor, rollen, ctx.nieuwId);
       else {
@@ -499,8 +506,8 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
       }
       break;
     case "extern.regelen": {
-      controleerLid(staat, actie.brengt);
-      controleerLid(staat, actie.haalt);
+      controleerRol(staat, actie.brengt);
+      controleerRol(staat, actie.haalt);
       staat.externRegelingen = staat.externRegelingen.filter((r) => r.sleutel !== actie.sleutel);
       if (actie.brengt || actie.haalt) {
         staat.externRegelingen.push({

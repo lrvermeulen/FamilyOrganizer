@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { eindNa } from "@/lib/agenda";
 import { kortLabel, vandaag as vandaagDatum } from "@/lib/datum";
 import { herhalingLabel } from "@/lib/herhaling";
+import { GEEN, SAMEN } from "@/lib/rollen";
 import { beschrijf, leesTekst, type Voorstel } from "@/lib/invoer";
 import type { Categorie } from "@/lib/types";
 import { useGezin } from "./context";
@@ -34,6 +35,12 @@ export async function leesAfbeelding(bestand: File, voortgang: (p: number) => vo
     await worker.terminate();
   }
 }
+
+/** Naast de ouders: samen brengen/halen, of niet nodig. */
+const EXTRA = [
+  { waarde: SAMEN as string | null, label: "Samen" },
+  { waarde: GEEN as string | null, label: "Niet nodig" },
+];
 
 function VoorstelKaart({
   start,
@@ -164,7 +171,7 @@ function VoorstelKaart({
                 waarde={v.brengt ?? null}
                 // De haler gaat mee met de brenger, tenzij er al iemand anders als haler gekozen is.
                 kies={(x) => wijzig({ brengt: x ?? undefined, haalt: !v.haalt || v.haalt === v.brengt ? (x ?? undefined) : v.haalt })}
-                opties={[...ouders.map((o) => ({ waarde: o.id as string | null, label: o.naam })), { waarde: null, label: "Niemand" }]}
+                opties={[...ouders.map((o) => ({ waarde: o.id as string | null, label: o.naam })), ...EXTRA, { waarde: null, label: "Nog niemand" }]}
               />
               <div className="veld-label" style={{ marginTop: 8 }}>
                 Wie haalt?
@@ -173,7 +180,7 @@ function VoorstelKaart({
                 label="Haalt"
                 waarde={v.haalt ?? null}
                 kies={(x) => wijzig({ haalt: x ?? undefined })}
-                opties={[...ouders.map((o) => ({ waarde: o.id as string | null, label: o.naam })), { waarde: null, label: "Niemand" }]}
+                opties={[...ouders.map((o) => ({ waarde: o.id as string | null, label: o.naam })), ...EXTRA, { waarde: null, label: "Nog niemand" }]}
               />
             </div>
           )}

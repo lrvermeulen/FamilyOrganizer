@@ -1,3 +1,4 @@
+import { ritDoeners } from "./rollen";
 import { appItems, betreft, geenSchool, metRegelingen, overlapt, ritRollen, sorteer, type AgendaItem } from "./agenda";
 import { maandagVan, plusDagen } from "./datum";
 import { openVoorvallen, uitvoerderVanKeer, type Voorval } from "./taken";
@@ -17,9 +18,14 @@ export function ritOpen(item: AgendaItem, staat: Staat): boolean {
   return brengHaalNodig(item, staat) && ritRollen(item).some((r) => !item[r]);
 }
 
+/** Een herinnering in de agenda ("S gymkleren mee", "niet vergeten"), geen afspraak waar je heen moet. */
+const HERINNERING_RE = /\b(mee|meenemen|meegeven|niet vergeten|vergeet|herinnering|denk aan)\b/i;
+
 /** Moet er iemand brengen en halen? Bij een afspraak met tijd voor een kind. */
 export function brengHaalNodig(item: AgendaItem, staat: Staat): boolean {
   if (item.soort === "taak" || item.heleDag || !item.begin) return false;
+  // Herinneringen en afspraken van nul minuten: niemand hoeft te brengen of halen.
+  if (!item.rit && (HERINNERING_RE.test(item.titel) || (item.eind !== undefined && item.eind <= item.begin))) return false;
   return item.leden.some((l) => staat.leden.find((x) => x.id === l)?.rol === "kind");
 }
 
@@ -70,7 +76,7 @@ export function bordDag(staat: Staat, items: AgendaItem[], datum: string, vandaa
 /** Twee dingen tegelijk voor hetzelfde gezinslid (een kind, of de ouder die brengt, haalt of regelt). */
 export function botsingen(items: AgendaItem[]): Set<string> {
   const uit = new Set<string>();
-  const wie = (i: AgendaItem) => new Set([...i.leden, i.regelaar, i.brengt, i.haalt].filter((x): x is string => !!x));
+  const wie = (i: AgendaItem) => new Set([...i.leden, i.regelaar, ...ritDoeners(i.brengt, []), ...ritDoeners(i.haalt, [])].filter((x): x is string => !!x));
   for (let a = 0; a < items.length; a++) {
     for (let b = a + 1; b < items.length; b++) {
       if (items[a].datum !== items[b].datum) continue;

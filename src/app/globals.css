@@ -1035,3 +1035,62 @@ button.raster-item {
   flex: 1;
   min-width: 0;
 }
+
+.getal-veld {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.getal-veld .knop {
+  min-width: 36px;
+  font-size: 1.1rem;
+}
+
+.persoon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.persoon .teken {
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+.persoon .stip,
+.eten-chip .stip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.persoon.open {
+  color: var(--let);
+  font-weight: 700;
+}
+.weekrit .streep {
+  width: 4px;
+  align-self: stretch;
+  border-radius: 4px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.weekrit .streep i {
+  flex: 1;
+}
+.weekrit .rollen {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.eten-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.eten-chip .kok-open {
+  color: var(--let);
+  font-weight: 700;
+}

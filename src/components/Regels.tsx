@@ -7,8 +7,9 @@ import { kortLabel, langLabel, plusDagen, urenLabel, vandaag as vandaagDatum } f
 import { herhalingLabel } from "@/lib/herhaling";
 import { uitvoerderVan, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
 import type { Taak } from "@/lib/types";
+import { rolNaam } from "@/lib/rollen";
 import { useGezin } from "./context";
-import { Blad, Bolletje, DenkwerkStippen, Keuzes } from "./ui";
+import { Blad, Bolletje, DenkwerkStippen, Getal, Keuzes } from "./ui";
 
 /** Bouwstenen voor regels in lijsten: een taak, een agenda-item, en wat je met één keer van een taak kunt doen. */
 
@@ -146,7 +147,7 @@ export function VoorvalBlad({ v, sluit, bewerk }: { v: Voorval; sluit: () => voi
           <Keuzes label="Gedaan door" waarde={door} kies={zetDoor} opties={staat.leden.map((l) => ({ waarde: l.id, label: l.naam }))} />
           <label className="veld" style={{ marginTop: 10 }}>
             <span>Hoe lang duurde het? (minuten)</span>
-            <input type="number" min={0} max={1440} step={5} value={duur} onChange={(e) => zetDuur(Math.max(0, Number(e.target.value) || 0))} />
+            <Getal label="Minuten" waarde={duur} min={0} max={1440} stap={5} zet={zetDuur} />
           </label>
           <button
             className="knop hoofd vol"
@@ -204,7 +205,7 @@ export function VoorvalBlad({ v, sluit, bewerk }: { v: Voorval; sluit: () => voi
 }
 
 export function ItemRegel({ item, klik, zonderRit }: { item: AgendaItem; klik?: () => void; zonderRit?: boolean }) {
-  const { lid } = useGezin();
+  const { lid, staat } = useGezin();
   const leden = item.leden.map((l) => lid(l)).filter((l) => !!l);
   const inhoud = (
     <>
@@ -222,8 +223,8 @@ export function ItemRegel({ item, klik, zonderRit }: { item: AgendaItem; klik?: 
             item.eind && !item.heleDag ? `tot ${item.eind}` : "",
             item.locatie,
             item.soort === "afspraak" && item.regelaar ? `regelt: ${lid(item.regelaar)?.naam}` : "",
-            !zonderRit && item.brengt ? `brengt: ${lid(item.brengt)?.naam}` : "",
-            !zonderRit && item.haalt ? `haalt: ${lid(item.haalt)?.naam}` : "",
+            !zonderRit && item.brengt ? `brengt: ${rolNaam(item.brengt, staat.leden)}` : "",
+            !zonderRit && item.haalt ? `haalt: ${rolNaam(item.haalt, staat.leden)}` : "",
             item.bron ? `uit ${item.bron}` : "",
           ]
             .filter(Boolean)

@@ -1,4 +1,5 @@
 import { keren } from "./afspraken";
+import { ritDoeners } from "./rollen";
 import { geenSchool } from "./agenda";
 import { dagenTussen, maandagVan, minutenTussen, plusDagen } from "./datum";
 import { perWeek, voorvallen } from "./herhaling";
@@ -214,9 +215,10 @@ export function berekenInzicht(staat: Staat, van: string, tot: string, vandaag: 
       if (a.school && geenSchool(staat, datum, v.leden)) continue; // vakantie of studiedag
       if (v.regelaar) onzichtbaar(v.regelaar, PUNTEN_AFSPRAAK, datum, "denkwerk", "regelen");
       if (v.brengt || v.haalt) {
-        for (const r of [v.brengt, v.haalt]) {
+        // Samen: telt voor allebei. Niet nodig: voor niemand.
+        for (const r of [...ritDoeners(v.brengt, staat.leden), ...ritDoeners(v.haalt, staat.leden)]) {
           doe(r, REIS_MIN, datum);
-          if (r && ouderIds.has(r)) per.get(r)!.ritten += 1;
+          if (ouderIds.has(r)) per.get(r)!.ritten += 1;
         }
       } else if (v.regelaar) {
         doe(v.regelaar, !v.heleDag && v.begin && v.eind ? minutenTussen(v.begin, v.eind) : 0, datum);
@@ -226,9 +228,9 @@ export function berekenInzicht(staat: Staat, van: string, tot: string, vandaag: 
   // Brengen en halen bij afspraken uit gekoppelde agenda's
   for (const r of staat.externRegelingen) {
     if (r.datum < van || r.datum > eind) continue;
-    for (const wie of [r.brengt, r.haalt]) {
+    for (const wie of [...ritDoeners(r.brengt, staat.leden), ...ritDoeners(r.haalt, staat.leden)]) {
       doe(wie, REIS_MIN, r.datum);
-      if (wie && ouderIds.has(wie)) per.get(wie)!.ritten += 1;
+      if (ouderIds.has(wie)) per.get(wie)!.ritten += 1;
     }
   }
 
