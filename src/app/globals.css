@@ -1094,3 +1094,40 @@ button.raster-item {
   color: var(--let);
   font-weight: 700;
 }
+
+/* Gekoppelde agenda's laden */
+.agenda-laden {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--let-bg);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  margin-bottom: 12px;
+}
+.agenda-laden.stil {
+  background: transparent;
+  color: var(--stil);
+  padding: 0 2px;
+  font-size: 0.82rem;
+}
+.draaier {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: draai 0.8s linear infinite;
+  flex: none;
+}
+@keyframes draai {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draaier {
+    animation: none;
+  }
+}

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { keerOp, splitsAfspraak, veldenVan, verwijderAfspraak, wijzigAfspraak } from "./afspraken";
 import { afdelingVan } from "./boodschappen";
 import { isSpeciaal } from "./rollen";
-import { vasteSleutel } from "./agenda";
+import { vasteSleutel, verbergSleutel } from "./agenda";
 import {
   AfspraakSchema,
   CategorieSchema,
@@ -156,6 +156,7 @@ export const ActieSchema = z.discriminatedUnion("type", [
     haalt: Id.nullable(),
     vast: z.string().max(600).optional(),
   }),
+  z.object({ type: z.literal("extern.verbergen"), titel: z.string().trim().min(1).max(200), verbergen: z.boolean() }),
   z.object({
     type: z.literal("extern.vast"),
     /** De `vasteSleutel` van de afspraak. */
@@ -546,6 +547,13 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
           vast: actie.vast,
         });
       }
+      break;
+    }
+    case "extern.verbergen": {
+      // Bewaard zoals hij in de agenda staat; vergelijken zonder op hoofdletters of spaties te letten.
+      const sleutel = verbergSleutel(actie.titel);
+      staat.verborgen = staat.verborgen.filter((t) => verbergSleutel(t) !== sleutel);
+      if (actie.verbergen) staat.verborgen.push(actie.titel.trim().replace(/\s+/g, " "));
       break;
     }
     case "extern.vast": {

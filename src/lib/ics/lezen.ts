@@ -6,6 +6,8 @@ import { anderenIn, herkenLeden, ritIn, type Rit } from "../leden";
 import type { ExterneAgenda, Lid } from "../types";
 
 const MAX_VOORVALLEN = 2000;
+/** Hoeveel keren van één herhaling de app hooguit doorloopt (dagelijks sinds 1990 past erin). */
+const MAX_STAPPEN = 20_000;
 const MAX_DAGEN_PER_ITEM = 31;
 
 interface Moment {
@@ -27,6 +29,47 @@ function naarMoment(t: ICAL.Time): DateTime {
 function moment(t: ICAL.Time): Moment {
   const d = naarMoment(t);
   return t.isDate ? { datum: alsDatum(d) } : { datum: alsDatum(d), klok: d.toFormat("HH:mm") };
+}
+
+interface Ontleed {
+  events: { ev: ICAL.Event; uid: string }[];
+  /** Gewijzigde losse keren van een herhaalde afspraak (RECURRENCE-ID). */
+  uitzonderingen: Set<string>;
+}
+
+/** Ontlede agenda's, op tekst: dezelfde agenda voor een andere week of een ander scherm hoeft niet opnieuw. */
+const ontleedCache = new Map<string, Ontleed>();
+
+function ontleed(tekst: string): Ontleed {
+  const bekend = ontleedCache.get(tekst);
+  if (bekend) return bekend;
+  const kalender = new ICAL.Component(ICAL.parse(tekst));
+  for (const tz of kalender.getAllSubcomponents("vtimezone")) {
+    try {
+      ICAL.TimezoneService.register(tz);
+    } catch {
+      // Een kapotte tijdzone: dan maar via UTC.
+    }
+  }
+  const vevents = kalender.getAllSubcomponents("vevent");
+  const uitzonderingen = new Set<string>();
+  for (const v of vevents) {
+    if (v.hasProperty("recurrence-id")) {
+      uitzonderingen.add(`${v.getFirstPropertyValue("uid")}|${String(v.getFirstPropertyValue("recurrence-id"))}`);
+    }
+  }
+  const events: Ontleed["events"] = [];
+  for (const v of vevents) {
+    if (v.getFirstPropertyValue("status") === "CANCELLED") continue;
+    const ev = new ICAL.Event(v);
+    if (!ev.startDate) continue;
+    events.push({ ev, uid: ev.uid || Math.random().toString(36).slice(2) });
+  }
+  const uit = { events, uitzonderingen };
+  ontleedCache.set(tekst, uit);
+  // Alleen de laatste paar agenda's bewaren.
+  while (ontleedCache.size > 6) ontleedCache.delete(ontleedCache.keys().next().value!);
+  return uit;
 }
 
 /**
@@ -72,27 +115,12 @@ export function leesIcs(
     }
     return { leden: h.leden.length ? h.leden : agenda.lid ? [agenda.lid] : ouders, titel: h.titel || titel };
   };
-  const jcal = ICAL.parse(tekst);
-  const kalender = new ICAL.Component(jcal);
-  for (const tz of kalender.getAllSubcomponents("vtimezone")) {
-    try {
-      ICAL.TimezoneService.register(tz);
-    } catch {
-      // Een kapotte tijdzone: dan maar via UTC.
-    }
-  }
+  const { events, uitzonderingen } = ontleed(tekst);
   const vanaf = DateTime.fromISO(van, { zone: TIJDZONE }).startOf("day");
   const totEnMet = DateTime.fromISO(tot, { zone: TIJDZONE }).endOf("day");
+  const vanafSec = vanaf.toSeconds();
+  const totSec = totEnMet.toSeconds() + 86_400; // een dag speling voor zwevende tijden
   const uit: AgendaItem[] = [];
-  const vevents = kalender.getAllSubcomponents("vevent");
-  // Gewijzigde losse keren van een herhaalde afspraak (RECURRENCE-ID) apart bijhouden.
-  const uitzonderingen = new Set<string>();
-  for (const v of vevents) {
-    if (v.hasProperty("recurrence-id")) {
-      uitzonderingen.add(`${v.getFirstPropertyValue("uid")}|${String(v.getFirstPropertyValue("recurrence-id"))}`);
-    }
-  }
-
   const voegToe = (ev: ICAL.Event, start: ICAL.Time, eind: ICAL.Time | null, uid: string) => {
     const s = naarMoment(start);
     const e = eind ? naarMoment(eind) : s;
@@ -130,22 +158,26 @@ export function leesIcs(
     }
   };
 
-  for (const v of vevents) {
-    const ev = new ICAL.Event(v);
-    const uid = ev.uid || Math.random().toString(36).slice(2);
-    if (v.getFirstPropertyValue("status") === "CANCELLED") continue;
-    if (!ev.startDate) continue;
+  for (const { ev, uid } of events) {
     if (!ev.isRecurring()) {
+      // Ver buiten het venster: niet verder uitwerken.
+      const eind = (ev.endDate ?? ev.startDate).toUnixTime();
+      if (eind < vanafSec - 86_400 || ev.startDate.toUnixTime() > totSec) continue;
       voegToe(ev, ev.startDate, ev.endDate, uid);
       continue;
     }
     const it = ev.iterator();
-    for (let i = 0, t = it.next(); t && i < MAX_VOORVALLEN; i++, t = it.next()) {
-      const m = naarMoment(t);
-      if (m > totEnMet) break;
+    // Snel vooruit: keren die ruim vóór het venster beginnen, overslaan zonder ze uit te werken
+    // (een wekelijkse afspraak die al jaren loopt, heeft honderden keren in het verleden).
+    let gevonden = 0;
+    for (let i = 0, t = it.next(); t && i < MAX_STAPPEN && gevonden < MAX_VOORVALLEN; i++, t = it.next()) {
+      const sec = t.toUnixTime();
+      if (sec > totSec) break;
+      if (sec < vanafSec - MAX_DAGEN_PER_ITEM * 86_400) continue;
       if (uitzonderingen.has(`${uid}|${t.toString()}`)) continue;
       const details = ev.getOccurrenceDetails(t);
       if (naarMoment(details.endDate) < vanaf) continue;
+      gevonden++;
       voegToe(details.item, details.startDate, details.endDate, uid);
     }
   }

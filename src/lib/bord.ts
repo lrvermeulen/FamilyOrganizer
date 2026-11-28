@@ -1,13 +1,17 @@
 import { ritDoeners } from "./rollen";
-import { appItems, betreft, geenSchool, metRegelingen, overlapt, ritRollen, sorteer, type AgendaItem } from "./agenda";
-import { maandagVan, plusDagen } from "./datum";
+import { appItems, betreft, geenSchool, isVerborgen, metRegelingen, overlapt, ritRollen, sorteer, type AgendaItem } from "./agenda";
+import { maandagVan, minutenTussen, plusDagen } from "./datum";
 import { openVoorvallen, uitvoerderVanKeer, type Voorval } from "./taken";
 import type { Maaltijd, Staat } from "./types";
 import { vakantieOp, type Vakantie } from "./vakanties";
 
 /** Alles voor [van, tot] bij elkaar: afspraken uit de app, gekoppelde agenda's en ingeplande taken. */
 export function alleItems(staat: Staat, extern: AgendaItem[], van: string, tot: string): AgendaItem[] {
-  const ext = metRegelingen(extern, staat);
+  // Wat jullie in de app verborgen hebben (zoals BSO), blijft in de eigen agenda maar komt hier niet.
+  const ext = metRegelingen(
+    extern.filter((i) => !isVerborgen(i, staat)),
+    staat,
+  );
   // Studiedagen uit gekoppelde agenda's (bijvoorbeeld Social Schools) laten school ook vervallen.
   const app = appItems(staat, van, tot).filter((i) => !i.school || !geenSchool(staat, i.datum, i.leden, ext));
   return sorteer([...app, ...ext].filter((i) => i.datum >= van && i.datum <= tot));
@@ -52,7 +56,8 @@ export interface BordDag {
   takenPerLid: Record<string, Voorval[]>;
   /** Afspraken waar nog niemand brengt of haalt. */
   openRitten: AgendaItem[];
-  botsingen: Set<string>;
+  /** Per afspraak: waar hij mee samenvalt. */
+  botsingen: Botsingen;
 }
 
 export function bordDag(staat: Staat, items: AgendaItem[], datum: string, vandaag: string): BordDag {
@@ -74,21 +79,62 @@ export function bordDag(staat: Staat, items: AgendaItem[], datum: string, vandaa
   };
 }
 
-/** Twee dingen tegelijk voor hetzelfde gezinslid (een kind, of de ouder die brengt, haalt of regelt). */
-export function botsingen(items: AgendaItem[]): Set<string> {
-  const uit = new Set<string>();
-  const wie = (i: AgendaItem) => new Set([...i.leden, i.regelaar, ...ritDoeners(i.brengt, []), ...ritDoeners(i.haalt, [])].filter((x): x is string => !!x));
-  for (let a = 0; a < items.length; a++) {
-    for (let b = a + 1; b < items.length; b++) {
-      if (items[a].datum !== items[b].datum) continue;
-      const wa = wie(items[a]);
-      if ([...wie(items[b])].some((x) => wa.has(x)) && overlapt(items[a], items[b])) {
-        uit.add(items[a].sleutel);
-        uit.add(items[b].sleutel);
+/** Per afspraak (sleutel): de afspraken waarmee hij samenvalt. */
+export type Botsingen = Map<string, AgendaItem[]>;
+
+/** Uren vanaf wanneer een afspraak als "de hele dag" telt (werk, logeren): die botst niet met de rest. */
+const ACHTERGROND_MIN = 8 * 60;
+
+/**
+ * Duurt het (bijna) de hele dag? Een hele-dag-afspraak, een stuk van een afspraak over meerdere dagen
+ * (vanaf 0:00 of tot 23:59), of minstens 8 uur. Die zou anders met alles van die dag samenvallen.
+ */
+export function heleDagAchtig(i: AgendaItem): boolean {
+  if (i.heleDag || !i.begin) return true;
+  if (i.begin === "00:00" || i.eind === "23:59") return true;
+  return !!i.eind && minutenTussen(i.begin, i.eind) >= ACHTERGROND_MIN;
+}
+
+/**
+ * Twee dingen tegelijk voor hetzelfde gezinslid: een kind, of de ouder die brengt, haalt of regelt.
+ * Wat de hele dag duurt telt niet mee. Twee ritten op precies hetzelfde moment (Stijn en Tobias tegelijk
+ * naar school) zijn geen botsing voor wie rijdt.
+ */
+export function botsingen(items: AgendaItem[]): Botsingen {
+  const uit: Botsingen = new Map();
+  const voeg = (x: AgendaItem, y: AgendaItem) => uit.set(x.sleutel, [...(uit.get(x.sleutel) ?? []), y]);
+  const vast = (i: AgendaItem) => new Set([...i.leden, i.regelaar].filter((x): x is string => !!x));
+  const rijders = (i: AgendaItem) => new Set([...ritDoeners(i.brengt, []), ...ritDoeners(i.haalt, [])]);
+  const kandidaten = items.filter((i) => !heleDagAchtig(i));
+  for (let a = 0; a < kandidaten.length; a++) {
+    for (let b = a + 1; b < kandidaten.length; b++) {
+      const x = kandidaten[a];
+      const y = kandidaten[b];
+      if (x.datum !== y.datum || !overlapt(x, y)) continue;
+      const vx = vast(x);
+      const vy = vast(y);
+      const zelfdeMoment = x.begin === y.begin && x.eind === y.eind;
+      const rx = rijders(x);
+      const ry = rijders(y);
+      const samen =
+        [...vy].some((l) => vx.has(l)) ||
+        [...ry].some((l) => vx.has(l)) ||
+        [...rx].some((l) => vy.has(l)) ||
+        (!zelfdeMoment && [...ry].some((l) => rx.has(l)));
+      if (samen) {
+        voeg(x, y);
+        voeg(y, x);
       }
     }
   }
   return uit;
+}
+
+/** "Valt samen met Judo en Zwemles" */
+export function tegelijkTekst(andere: AgendaItem[] | undefined): string {
+  const titels = [...new Set((andere ?? []).map((i) => i.titel))];
+  if (!titels.length) return "Valt samen met iets anders";
+  return `Valt samen met ${titels.length > 1 ? `${titels.slice(0, -1).join(", ")} en ${titels.at(-1)}` : titels[0]}`;
 }
 
 /** De week die je bij de weekstart doorloopt: vanaf vrijdag de volgende week, anders deze. */
@@ -105,7 +151,8 @@ export interface Weekstart {
   /** Alle afspraken van de week waarbij iemand moet brengen of halen (ook als dat al geregeld is). */
   ritten: AgendaItem[];
   openRitten: AgendaItem[];
-  botsingen: AgendaItem[];
+  /** Wat samenvalt, als paar (elk paar één keer). */
+  botsingen: { a: AgendaItem; b: AgendaItem }[];
   dagenZonderEten: string[];
   takenZonderEigenaar: number;
   inbox: number;
@@ -138,7 +185,7 @@ export function weekstart(staat: Staat, items: AgendaItem[], maandag: string, va
     teDoen,
     openRitten: week.filter((i) => ritOpen(i, staat)),
     ritten: week.filter((i) => brengHaalNodig(i, staat)),
-    botsingen: week.filter((i) => bots.has(i.sleutel)),
+    botsingen: week.flatMap((a, n) => (bots.get(a.sleutel) ?? []).filter((b) => week.indexOf(b) > n).map((b) => ({ a, b }))),
     dagenZonderEten: dagen.filter((d) => !staat.maaltijden.some((m) => m.datum === d && m.wat)),
     takenZonderEigenaar: staat.taken.filter((t) => !t.gearchiveerd && !t.eigenaar).length,
     inbox: staat.opgemerkt.filter((o) => !o.afgehandeld).length,

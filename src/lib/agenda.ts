@@ -207,6 +207,17 @@ export function vasteSleutel(item: Pick<AgendaItem, "titel" | "leden" | "anderen
   return [item.titel.trim().toLowerCase().replace(/\s+/g, " "), kinderen.join(","), anderen.join(",")].join("|");
 }
 
+/** Hoe een titel in de lijst met verborgen afspraken staat: "BSO" en "bso " zijn hetzelfde. */
+export function verbergSleutel(titel: string): string {
+  return titel.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** Hoort deze afspraak uit een gekoppelde agenda verborgen te blijven in de app? */
+export function isVerborgen(item: AgendaItem, staat: Staat): boolean {
+  const sleutel = verbergSleutel(item.titel);
+  return item.soort === "extern" && staat.verborgen.some((t) => verbergSleutel(t) === sleutel);
+}
+
 /** Voor wie is het, in namen? Gezinsleden en wie er van buiten het gezin meegaat ("Stijn, Tobias, Veerle"). */
 export function voorNamen(item: AgendaItem, leden: Lid[]): string[] {
   const eigen = alleenAnderen(item, leden) ? [] : item.leden.map((l) => leden.find((x) => x.id === l)?.naam).filter((n): n is string => !!n);
