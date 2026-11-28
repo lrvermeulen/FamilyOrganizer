@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import { splitsBoodschappen } from "./boodschappen";
 import { alsDatum, dag } from "./datum";
-import { herkenLeden, ritIn, type Rit } from "./leden";
+import { anderenIn, herkenLeden, ritIn, type Rit } from "./leden";
 import { SAMEN } from "./rollen";
 import type { Herhaling, Lid } from "./types";
 
@@ -28,6 +28,8 @@ export interface Voorstel {
   bron: string;
   /** De afspraak is zelf een rit ("S&T naar school brengen"): wie het invoert, brengt of haalt. */
   rit?: Rit;
+  /** Bij een rit: wie er van buiten het gezin meegaat ("Veerle"). */
+  anderen?: string[];
   /** Bij een rit: de ouder die in de tekst genoemd wordt als brenger of haler (anders wie het invoert). */
   door?: string;
   /** Vaste dagen ("ma do vr", "elke dinsdag", "ma t/m vr"): elke week op die dagen. */
@@ -232,7 +234,7 @@ function maakTitel(tekst: string, weg: string[]): string {
 }
 
 /** Eén regel of zin omzetten naar een voorstel. */
-export function leesRegel(regel: string, opties: { vandaag: string; leden: Lid[] }): Voorstel {
+export function leesRegel(regel: string, opties: { vandaag: string; leden: Lid[]; bekenden?: string[] }): Voorstel {
   const bron = regel.trim();
   const isBoodschap = BOODSCHAP_RE.test(bron);
   if (isBoodschap) {
@@ -286,10 +288,13 @@ export function leesRegel(regel: string, opties: { vandaag: string; leden: Lid[]
   if (bso) titelTekst = titelTekst.replace(bso[0], " ");
   const rol = (id: string) => opties.leden.find((l) => l.id === id)?.rol;
   const kinderen = leden.filter((l) => rol(l) === "kind");
+  // "Veerle naar school brengen": een kind van buiten het gezin dat het gezin kent.
+  const ander = soort === "afspraak" && ritIn(bron) ? anderenIn(titelTekst, opties.bekenden ?? []) : { anderen: [], titel: titelTekst };
+  titelTekst = ander.titel;
   // Wie brengt, haalt ook, tenzij er uitdrukkelijk iemand anders haalt.
   if (rollen.brengt && !rollen.haalt) rollen.haalt = rollen.brengt;
   const uitdrukkelijk = !!(rollen.brengt || rollen.haalt);
-  const rit = kinderen.length && soort === "afspraak" && !uitdrukkelijk ? (ritIn(bron) ?? undefined) : undefined;
+  const rit = (kinderen.length || ander.anderen.length) && soort === "afspraak" && !uitdrukkelijk ? (ritIn(bron) ?? undefined) : undefined;
   if (uitdrukkelijk) leden = kinderen.length ? kinderen : leden;
   const school = soort === "afspraak" && kinderen.length > 0 && /\b(school|opvang|bso|kinderopvang|kdv|creche|crèche|peuterspeelzaal)\b/i.test(bron);
   let door: string | undefined;
@@ -319,6 +324,7 @@ export function leesRegel(regel: string, opties: { vandaag: string; leden: Lid[]
     bron,
     rit,
     door,
+    anderen: ander.anderen.length ? ander.anderen : undefined,
     herhaling: week && soort === "afspraak" ? { soort: "wekelijks", interval: 1, dagen: week.dagen } : undefined,
   };
 }
@@ -327,7 +333,7 @@ export function leesRegel(regel: string, opties: { vandaag: string; leden: Lid[]
  * Een hele tekst (bijvoorbeeld een geplakt bericht of de tekst uit een screenshot) omzetten.
  * Elke regel of zin met een datum wordt een eigen voorstel. Zonder datums: één voorstel.
  */
-export function leesTekst(tekst: string, opties: { vandaag: string; leden: Lid[] }): Voorstel[] {
+export function leesTekst(tekst: string, opties: { vandaag: string; leden: Lid[]; bekenden?: string[] }): Voorstel[] {
   const schoon = tekst.replace(/\r/g, "").replace(/[ \t]+/g, " ").trim();
   if (!schoon) return [];
   if (BOODSCHAP_RE.test(schoon) || /^\s*(boodschappen|boodschappenlijst)\s*:?\s*\n/i.test(schoon)) {

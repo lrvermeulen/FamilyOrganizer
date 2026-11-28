@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Bereik } from "@/lib/afspraken";
-import { betreft, ritRollen, type AgendaItem } from "@/lib/agenda";
+import { betreft, ritRollen, voorNamen, type AgendaItem } from "@/lib/agenda";
 import { alleItems, bordDag, brengHaalNodig, groepeer, ritOpen, weekstart, weekVoorWeekstart } from "@/lib/bord";
 import { dag, kortLabel, langLabel, maandagVan, plusDagen, vandaag as vandaagDatum, WEEKDAG_KORT, WEEKDAG_LANG } from "@/lib/datum";
 import { openVoorvallen, uitvoerderVanKeer, type Voorval } from "@/lib/taken";
@@ -184,9 +184,10 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
       let ok = true;
       if (d.soort === "afspraak") {
         // Geldt de wijziging maar voor een deel van de kinderen van deze afspraak? Dan splitst de app hem.
-        const hier = d.leden.filter((l) => voor.includes(l));
+        // Een rit alleen voor een kind van buiten het gezin ("Veerle") heeft geen kinderen om te splitsen.
+        const hier = kinderen.length ? d.leden.filter((l) => voor.includes(l)) : d.leden;
         if (!hier.length) continue;
-        const deel = hier.length < d.leden.filter((l) => kinderen.includes(l)).length;
+        const deel = kinderen.length > 0 && hier.length < d.leden.filter((l) => kinderen.includes(l)).length;
         ok = await doe({ type: "afspraak.ritten", id: d.refId, origineel: d.origineel ?? d.datum, bereik, brengt, haalt, voor: deel ? hier : undefined });
       } else {
         ok = await doe({ type: "extern.regelen", sleutel: d.regelSleutel ?? d.sleutel, datum: d.datum, titel: d.titel, leden: d.leden, brengt, haalt });
@@ -200,7 +201,7 @@ function RitBlad({ item, sluit }: { item: AgendaItem & { groep?: AgendaItem[] };
     <Blad titel={`${item.titel} · ${kortLabel(item.datum)}`} sluit={sluit}>
       <p className="stil klein">
         {item.begin}
-        {item.eind ? `–${item.eind}` : ""} · {item.leden.map((l) => naam(staat, l)).join(", ")}
+        {item.eind ? `–${item.eind}` : ""} · {voorNamen(item, staat.leden).join(", ")}
         {item.bron ? ` · uit ${item.bron}` : ""}
       </p>
       {kinderen.length > 1 && !extern && (
@@ -474,7 +475,7 @@ function WeekstartBlad({ sluit, naarTab }: { sluit: () => void; naarTab: (t: str
                       <span className="tijd">{g.begin}</span>
                       <span className="hoofdtekst">
                         <span className="titel">{g.titel}</span>
-                        <span className="stil klein"> · {g.leden.map((l) => lid(l)?.naam).join(", ")}</span>
+                        <span className="stil klein"> · {voorNamen(g, staat.leden).join(", ")}</span>
                         <span className="rollen klein">
                           {ritRollen(g).includes("brengt") && <Rol waarde={g.brengt} voor="↗" />}
                           {ritRollen(g).includes("haalt") && (

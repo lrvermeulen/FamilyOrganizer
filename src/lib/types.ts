@@ -131,6 +131,7 @@ export const AfspraakVeldenSchema = z.object({
   brengt: Id.nullable(),
   haalt: Id.nullable(),
   haalVan: Klok.optional(),
+  anderen: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
   locatie: z.string().max(200),
   notitie: z.string().max(2000),
 });
@@ -165,6 +166,8 @@ export const AfspraakSchema = z.object({
   haalt: Id.nullable().default(null),
   /** Ophalen kan vanaf deze tijd tot het einde (bijvoorbeeld BSO: tussen 15:00 en 17:30). */
   haalVan: Klok.optional(),
+  /** Bij een rit: wie er van buiten het gezin meegaat ("Veerle"). */
+  anderen: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
   /** School (of opvang): vervalt in schoolvakanties en op studiedagen. */
   school: z.boolean().default(false),
   locatie: z.string().max(200).default(""),
@@ -352,6 +355,8 @@ export const StaatSchema = z.object({
   verzettingen: z.array(VerzettingSchema).default([]),
   toewijzingen: z.array(ToewijzingSchema).default([]),
   verzoeken: z.array(VerzoekSchema).default([]),
+  /** Kinderen van buiten het gezin die vaak meerijden ("Veerle"): herkend in ritten uit de agenda. */
+  bekenden: z.array(z.string().trim().min(1).max(40)).max(50).default([]),
   /** Regio voor de schoolvakanties; null = niet tonen. */
   regio: z.enum(["noord", "midden", "zuid"]).nullable().default(null),
 });

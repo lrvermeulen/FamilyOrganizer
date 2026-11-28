@@ -77,6 +77,7 @@ function VoorstelKaart({
           brengt: v.brengt ?? (v.rit && v.rit !== "halen" ? (v.door ?? ik) : null),
           haalt: v.haalt ?? (v.rit && v.rit !== "brengen" ? (v.door ?? ik) : null),
           haalVan: v.haalVan,
+          anderen: v.anderen ?? [],
           school: !!v.school,
           locatie: "",
           notitie,
@@ -201,6 +202,7 @@ function VoorstelKaart({
             gekozen={v.leden}
             wissel={(id) => wijzig({ leden: v.leden.includes(id) ? v.leden.filter((x) => x !== id) : [...v.leden, id] })}
           />
+          {v.anderen?.length ? <p className="stil klein">Ook mee: {v.anderen.join(", ")}</p> : null}
         </>
       )}
       <div className="blad-voet">
@@ -248,7 +250,7 @@ export function Invoerregel({
     zetWeg(new Set());
   }, [begintekst, beginbron]);
 
-  const voorstellen = useMemo(() => leesTekst(tekst, { vandaag, leden: staat.leden }), [tekst, vandaag, staat.leden]);
+  const voorstellen = useMemo(() => leesTekst(tekst, { vandaag, leden: staat.leden, bekenden: staat.bekenden }), [tekst, vandaag, staat.leden, staat.bekenden]);
   const zichtbaar = voorstellen.map((v, i) => ({ v, i })).filter(({ i }) => !weg.has(i));
 
   const reset = (verwerkt = true) => {

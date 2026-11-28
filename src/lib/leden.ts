@@ -52,6 +52,31 @@ export function ritIn(tekst: string): Rit | null {
   return brengen ? "brengen" : halen ? "halen" : null;
 }
 
+/**
+ * Kinderen (of anderen) van buiten het gezin bij een rit: "Veerle naar school brengen",
+ * "S&T en Veerle naar school brengen", "Naar school brengen + Veerle". Alleen namen die het gezin
+ * kent (`bekenden`, bijvoorbeeld buurkinderen die vaak meerijden): een hoofdletter vooraan zegt niets
+ * ("Auto naar de garage brengen"). Geeft de namen en de titel zonder die namen.
+ * Alleen aanroepen als de titel een rit is (`ritIn`).
+ */
+export function anderenIn(titel: string, bekenden: string[]): { anderen: string[]; titel: string } {
+  const anderen: string[] = [];
+  let rest = ` ${titel} `;
+  for (const naam of [...bekenden].sort((a, b) => b.length - a.length)) {
+    const re = new RegExp(`(\\s(?:en|&|\\+|,)\\s*|\\s)${ontsnap(naam)}(?=[\\s,&+])`, "iu");
+    if (!re.test(rest)) continue;
+    anderen.push(naam);
+    rest = rest.replace(re, " ");
+  }
+  if (!anderen.length) return { anderen, titel };
+  rest = rest
+    .replace(/^\s*(?:en|&|\+|,)\s+/i, "")
+    .replace(/\s+(?:en|&|\+|,)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return { anderen, titel: rest.charAt(0).toUpperCase() + rest.slice(1) };
+}
+
 export function herkenLeden(tekst: string, leden: Lid[]): { leden: string[]; titel: string } {
   const gevonden = new Set<string>();
   // Emoji of tekens vooraan ("🚗 S&T judo") niet laten meetellen bij de letters.

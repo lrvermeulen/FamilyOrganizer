@@ -16,6 +16,7 @@ export function veldenVan(a: Afspraak): AfspraakVelden {
     brengt: a.brengt,
     haalt: a.haalt,
     haalVan: a.haalVan,
+    anderen: a.anderen,
     locatie: a.locatie,
     notitie: a.notitie,
   };
@@ -152,7 +153,8 @@ export function splitsAfspraak(
   const oudeHerhaling = a.herhaling;
   const begin = a.datum;
   wijzigAfspraak(staat, a, origineel, bereik, { velden: { ...keer.velden, leden: rest }, datum: keer.datum }, nieuwId);
-  const eigen = { ...keer.velden, ...wijziging, leden: gekozen };
+  // Wie van buiten het gezin meerijdt (Veerle), blijft bij de oorspronkelijke afspraak.
+  const eigen = { ...keer.velden, ...wijziging, leden: gekozen, anderen: [] };
   const los = !herhaalt(a) && oudeHerhaling.soort === "geen";
   staat.afspraken.push({
     ...a,

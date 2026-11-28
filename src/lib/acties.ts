@@ -56,6 +56,7 @@ export const ActieSchema = z.discriminatedUnion("type", [
     taken: z.array(TaakInvoer).max(100).default([]),
   }),
   z.object({ type: z.literal("gezin.naam"), gezinsnaam: z.string().trim().max(60) }),
+  z.object({ type: z.literal("bekenden.opslaan"), namen: z.array(z.string().trim().min(1).max(40)).max(50) }),
   z.object({ type: z.literal("lid.opslaan"), lid: NieuwLid }),
   z.object({ type: z.literal("lid.verwijderen"), id: Id }),
   z.object({ type: z.literal("taak.opslaan"), taak: TaakInvoer }),
@@ -214,6 +215,14 @@ function bouwTaak(staat: Staat, invoer: z.output<typeof TaakInvoer>, ctx: Contex
   });
 }
 
+/** Namen zonder dubbelen (hoofdletters maken niet uit); de eerste schrijfwijze blijft. */
+function uniekeNamen(namen: string[]): string[] {
+  const gezien = new Set<string>();
+  return namen
+    .map((n) => n.trim())
+    .filter((n) => n && !gezien.has(n.toLowerCase()) && gezien.add(n.toLowerCase()));
+}
+
 /**
  * Past één actie toe en geeft een nieuwe staat terug (de oude blijft ongewijzigd).
  * Gooit een ActieFout bij ongeldige invoer.
@@ -244,6 +253,9 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
     }
     case "gezin.naam":
       staat.gezinsnaam = actie.gezinsnaam;
+      break;
+    case "bekenden.opslaan":
+      staat.bekenden = uniekeNamen(actie.namen);
       break;
     case "lid.opslaan": {
       const bestaand = actie.lid.id ? staat.leden.find((l) => l.id === actie.lid.id) : undefined;
@@ -417,6 +429,8 @@ export function pasToe(oud: Staat, ruweActie: unknown, ctx: Context): Staat {
         aangemaaktDoor: bestaand?.aangemaaktDoor ?? ctx.door,
         aangemaaktOp: bestaand?.aangemaaktOp ?? ctx.nu,
       });
+      // Wie meerijdt, kent de app voortaan ook in ritten uit de agenda.
+      staat.bekenden = uniekeNamen([...staat.bekenden, ...afspraak.anderen]).slice(0, 50);
       if (!afspraak.heleDag && !afspraak.begin) throw new ActieFout("Kies een begintijd of 'hele dag'");
       if (afspraak.begin && afspraak.eind && afspraak.eind <= afspraak.begin) {
         throw new ActieFout("De eindtijd moet na de begintijd liggen");
